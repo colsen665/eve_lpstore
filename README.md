@@ -137,6 +137,10 @@ rustup target add wasm32-unknown-unknown
 cargo build --lib --target wasm32-unknown-unknown
 ```
 
+The browser build reads the static data from four JSON files instead of the data directory. To
+produce them, run `cargo run --example extract_static_data -- <out-dir>`. It downloads the static
+data archive (about 100 MB) and writes the four files into `<out-dir>`.
+
 ## Release
 
 1. Set the new `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and commit.

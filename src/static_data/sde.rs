@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const SDE_ZIP_URL: &str =
     "https://developers.eveonline.com/static-data/eve-online-static-data-latest-jsonl.zip";
@@ -145,14 +145,33 @@ struct SdeFaction {
     name: SdeName,
 }
 
+/// The four cache files' contents, as read from the archive.
+#[derive(Debug)]
+struct Extracted {
+    regions: Vec<RegionEntry>,
+    corporations: Vec<CorporationEntry>,
+    types: Vec<TypeEntry>,
+    agents: AgentCache,
+}
+
 impl StaticData {
     /// Download the archive, extract the four cache files from it, and write them under `data`.
     pub(super) async fn download_and_cache(data: &Path) -> Result<(), StaticDataError> {
-        let [regions_path, corporations_path, types_path, security_path] = Self::files(data);
-        tokio::fs::create_dir_all(data)
+        Self::extract_to(data).await.map(drop)
+    }
+
+    /// Download the static data archive (about 100 MB), extract the four files that
+    /// [`load_cached`](Self::load_cached) reads, and write them as plain JSON into `dir`, which is
+    /// created when missing. Returns the paths written, in the order of [`files`](Self::files).
+    ///
+    /// The texts are the ones [`from_texts`](Self::from_texts) takes, so a build that cannot
+    /// reach the archive or the filesystem at run time can ship them and load them from there.
+    pub async fn extract_to(dir: &Path) -> Result<[PathBuf; 4], StaticDataError> {
+        let [regions_path, corporations_path, types_path, security_path] = Self::files(dir);
+        tokio::fs::create_dir_all(dir)
             .await
             .map_err(|source| StaticDataError::Io {
-                path: data.to_path_buf(),
+                path: dir.to_path_buf(),
                 source,
             })?;
 
@@ -164,24 +183,34 @@ impl StaticData {
             .await?
             .error_for_status()?;
         let bytes = response.bytes().await?;
-        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes[..]))?;
+        let extracted = Self::extract_archive(&bytes)?;
 
-        let regions: Vec<RegionEntry> = records::<SdeNamed>(&mut archive, SDE_REGIONS)?
+        write_json(&regions_path, &extracted.regions).await?;
+        write_json(&corporations_path, &extracted.corporations).await?;
+        write_json(&types_path, &extracted.types).await?;
+        write_json(&security_path, &extracted.agents).await?;
+        Ok([regions_path, corporations_path, types_path, security_path])
+    }
+
+    /// Read the four cache files' contents out of the archive's bytes.
+    fn extract_archive(bytes: &[u8]) -> Result<Extracted, StaticDataError> {
+        let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))?;
+
+        let regions = records::<SdeNamed>(&mut archive, SDE_REGIONS)?
             .into_iter()
             .map(|record| RegionEntry {
                 region_id: record.id,
                 name: record.name.en,
             })
             .collect();
-        let corporations: Vec<CorporationEntry> =
-            records::<SdeNamed>(&mut archive, SDE_CORPORATIONS)?
-                .into_iter()
-                .map(|record| CorporationEntry {
-                    corporation_id: record.id,
-                    name: record.name.en,
-                })
-                .collect();
-        let types: Vec<TypeEntry> = records::<SdeNamed>(&mut archive, SDE_TYPES)?
+        let corporations = records::<SdeNamed>(&mut archive, SDE_CORPORATIONS)?
+            .into_iter()
+            .map(|record| CorporationEntry {
+                corporation_id: record.id,
+                name: record.name.en,
+            })
+            .collect();
+        let types = records::<SdeNamed>(&mut archive, SDE_TYPES)?
             .into_iter()
             .map(|record| TypeEntry {
                 type_id: record.id,
@@ -189,12 +218,12 @@ impl StaticData {
             })
             .collect();
         let agents = Self::extract_agent_cache(&mut archive)?;
-
-        write_json(&regions_path, &regions).await?;
-        write_json(&corporations_path, &corporations).await?;
-        write_json(&types_path, &types).await?;
-        write_json(&security_path, &agents).await?;
-        Ok(())
+        Ok(Extracted {
+            regions,
+            corporations,
+            types,
+            agents,
+        })
     }
 
     /// The agent cache: each corporation's agents with the displayed security of the system they
@@ -434,5 +463,52 @@ mod tests {
             (regions[0].id, regions[0].name.en.as_str()),
             (10000002, "The Forge")
         );
+    }
+
+    #[test]
+    fn an_extracted_archive_loads_through_from_texts() {
+        let bytes = archive_with(&[
+            (
+                SDE_REGIONS,
+                "{\"_key\": 10000002, \"name\": {\"en\": \"The Forge\"}}\n",
+            ),
+            (
+                SDE_CORPORATIONS,
+                "{\"_key\": 1000001, \"factionID\": 500001, \"name\": {\"en\": \"Corp One\"}}\n",
+            ),
+            (
+                SDE_TYPES,
+                "{\"_key\": 34, \"name\": {\"en\": \"Tritanium\"}}\n",
+            ),
+            (SDE_STATIONS, "{\"_key\": 60000001, \"solarSystemID\": 1}\n"),
+            (
+                SDE_SYSTEMS,
+                "{\"_key\": 1, \"securityStatus\": 0.9, \"regionID\": 10000002, \"constellationID\": 100, \"name\": {\"en\": \"Jita\"}}\n",
+            ),
+            (SDE_STARGATES, ""),
+            (
+                SDE_FACTIONS,
+                "{\"_key\": 500001, \"name\": {\"en\": \"Caldari State\"}}\n",
+            ),
+            (
+                SDE_DIVISIONS,
+                "{\"_key\": 24, \"internalName\": \"Security\"}\n",
+            ),
+            (SDE_AGENT_TYPES, "{\"_key\": 2, \"name\": \"BasicAgent\"}\n"),
+            (
+                SDE_CHARACTERS,
+                "{\"corporationID\": 1000001, \"locationID\": 60000001, \"agent\": {\"level\": 1, \"agentTypeID\": 2, \"divisionID\": 24}}\n",
+            ),
+        ]);
+        let extracted = StaticData::extract_archive(&bytes).unwrap();
+        let regions = serde_json::to_string_pretty(&extracted.regions).unwrap();
+        let corporations = serde_json::to_string_pretty(&extracted.corporations).unwrap();
+        let types = serde_json::to_string_pretty(&extracted.types).unwrap();
+        let agents = serde_json::to_string_pretty(&extracted.agents).unwrap();
+
+        let data = StaticData::from_texts(&regions, &corporations, &types, &agents).unwrap();
+        assert_eq!(data.region_id("the forge"), Some(10000002));
+        assert_eq!(data.system_name(1).map(String::as_str), Some("Jita"));
+        assert_eq!(data.corporation_agents.len(), 1);
     }
 }
