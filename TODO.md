@@ -1708,11 +1708,11 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
 | W1.1 | The library builds for `wasm32` | none | opus/high | yes | decision: none |
 | W1.2 | CI builds the library for `wasm32` | W1.1 | sonnet/medium | no | decision: none |
 | W2.1 | `StaticData` from four texts | none | sonnet/medium | no | decision: none |
-| W2.2 | Static data extracted at build time | W2.1 | sonnet/medium | no | decision: how the build step runs the extraction without the platform data directory |
+| W2.2 | Static data extracted at build time | W2.1 | sonnet/medium | no | decision: taken (a Cargo example) |
 | W3.1 | The ESI cache behind a store trait | W1.1 | opus/high | yes | decision: none |
-| W3.2 | The browser response store | W3.1 | opus/medium | yes | decision: IndexedDB or the Cache API |
-| W4.1 | The view outside `main.rs` | W1.1 | sonnet/high | yes | decision: the library or a `web/` workspace crate |
-| W4.2 | The view's loop in Ratzilla | W4.1, W2.1 | opus/high | yes | decision: DOM, canvas, or WebGL2 backend |
+| W3.2 | The browser response store | W3.1 | opus/medium | yes | decision: taken (the Cache API) |
+| W4.1 | The view outside `main.rs` | W1.1 | sonnet/high | yes | decision: taken (the library, entry point in `web/`) |
+| W4.2 | The view's loop in Ratzilla | W4.1, W2.1 | opus/high | yes | decision: taken (WebGL2) |
 | W4.3 | Saved files in the browser | W4.2 | sonnet/medium | no | decision: none |
 | W4.4 | The view checked in a browser | W2.2, W3.2, W4.3 | n/a | no | user: open the built page, run a fetch, and check the box drawing, the QR code, every key in the help, a reload served from the cache, and an export download; decision: none |
 | W5.1 | Pages build and deploy workflow | W2.2, W4.2 | sonnet/medium | no | security; needs: GitHub Pages enabled for the repository; decision: deploy on a push to `master` or on a release tag |
@@ -1725,6 +1725,16 @@ before the work:
 
 - The demo prices from live ESI data and keeps the responses in the browser between visits.
 - The native binary keeps its behaviour, its file cache, and its tests.
+- W2.2: the extraction runs as a Cargo example, `examples/extract_static_data.rs <out-dir>`,
+  through a public `StaticData` entry point. It is not installed by `cargo install` and adds no
+  flag. (2026-12-05)
+- W3.2: the browser store is the Cache API, which keeps request and response pairs with their
+  headers. (2026-12-05)
+- W4.1: `tui`, and the output helpers it uses, move into the library. The page's entry point is a
+  `web/` workspace crate, so `ratzilla` and `wasm-bindgen` stay out of the published crate's
+  dependencies. (2026-12-05)
+- W4.2: Ratzilla's WebGL2 backend. Whether its glyphs draw the box characters and the QR code
+  without gaps is checked in W4.4. (2026-12-05)
 
 Checked on 2026-12-05, before any code:
 
