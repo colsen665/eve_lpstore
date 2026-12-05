@@ -43,7 +43,7 @@ Options:
   --region <id|name>     Market region used for pricing, by ID or name. Defaults to The Forge (10000002).
   --status               Print API call status every second while running. In the full-screen view, the default when no mode is given, the footer shows it instead.
   --expire               Ignore cached responses and call the API again.
-  --cache-minutes <n>    Extend how long cached responses are reused, by n minutes past their Expires time. Default 0 for --example, and the number of corporations for --lpstores. Use 0 to turn it off.
+  --cache-minutes <n>    Extend how long cached responses are reused, by n minutes past their Expires time. Default 0 for --example, and 120 for --lpstores. Use 0 to turn it off.
   --cache-dir <path>     Where to keep ESI responses, instead of the platform cache directory. The static data does not move with it.
   --tasks <n>            Fetch and pricing tasks that run at once with --lpstores. Default 64. The ESI requests they make are capped separately, by --max-inflight.
   --max-inflight <n>     Maximum ESI requests in flight at once across the whole run. Default 4.

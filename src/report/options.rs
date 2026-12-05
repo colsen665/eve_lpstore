@@ -17,6 +17,10 @@ const DEFAULT_MAX_INFLIGHT: usize = 4;
 const DEFAULT_TASKS: usize = 64;
 /// The offers printed per corporation group when `--depth` is not given.
 pub const DEFAULT_DEPTH: usize = 10;
+/// Minutes past an ESI response's `Expires` time that `--lpstores` keeps using it when
+/// `--cache-minutes` is not given, so a run within two hours of the last one reads its responses
+/// from the cache.
+pub const DEFAULT_CACHE_MINUTES: u64 = 120;
 
 /// An option that takes a value, identified by its command line flag.
 ///
@@ -355,8 +359,7 @@ pub struct LpStoreOptions {
     /// Solar system as an ID or name. Prices come only from its NPC stations.
     pub system: Option<String>,
     /// Minutes past an ESI response's Expires time to keep using the response. If absent, `--lpstores`
-    /// defaults to the number of corporations that remain after filtering; zero disables the
-    /// extension. The TUI remembers this value in `filters.json` along with its other form fields.
+    /// defaults to [`DEFAULT_CACHE_MINUTES`]; zero disables the extension. The TUI remembers this value in `filters.json` along with its other form fields.
     pub cache_minutes: Option<String>,
     pub tasks: Option<String>,
     pub max_inflight: Option<String>,
@@ -646,7 +649,7 @@ impl LpStoreOptions {
         }
 
         let cache_offset =
-            Duration::from_secs(parsed.cache_minutes.unwrap_or(corp_ids.len() as u64) * 60);
+            Duration::from_secs(parsed.cache_minutes.unwrap_or(DEFAULT_CACHE_MINUTES) * 60);
         Ok(Resolved {
             corp_ids,
             filter_summary,
@@ -975,6 +978,23 @@ mod tests {
             resolved.agent_filter.system, None,
             "only the region was asked for"
         );
+    }
+
+    #[test]
+    fn cache_minutes_default_to_two_hours_and_zero_turns_them_off() {
+        let sdata = StaticData::default();
+        let unset = LpStoreOptions {
+            lpstore: Some("1000002".to_string()),
+            ..Default::default()
+        };
+        let resolved = unset.resolve(&sdata).expect("an id is accepted");
+        assert_eq!(resolved.cache_offset, Duration::from_secs(120 * 60));
+        let off = LpStoreOptions {
+            cache_minutes: Some("0".to_string()),
+            ..unset
+        };
+        let resolved = off.resolve(&sdata).expect("an id is accepted");
+        assert_eq!(resolved.cache_offset, Duration::ZERO);
     }
 
     #[test]
