@@ -1901,8 +1901,16 @@ Security review of W5.1 (Fable, high, 2026-12-05). Findings and what was done:
       Observed: the link is `https://colsen665.github.io/eve_lpstore/`, with the trailing slash the
       page needs to find `data/`. 2,200 rounds the cold Forge run above: 2,054 market-order
       endpoints and 125 LP stores.
-- [ ] **W5.2** Check that the README's demo link opens the deployed page after the first `v*`
+- [x] **W5.2** Check that the README's demo link opens the deployed page after the first `v*`
       tag deploys.
+      Observed with curl after `v0.3.0` (Pages run 47579923363, build 8 min 49 s without the
+      cache, deploy 2026-12-05 23:08 UTC): the link answers 200, the address without its slash
+      redirects to it, the wasm (2,723,889 bytes) and JS load from `/eve_lpstore/`, the four data
+      files answer 200 (792,039 bytes compressed in all), the `.gitignore` and `.trunk-lock` are
+      not published, and ESI answers `access-control-allow-origin: *` to the `github.io` origin.
+      The release `v0.3.0` (run 47579923387) has both archives and `SHA256SUMS`.
+- [ ] **W5.2** User: open the demo in a browser and run The Forge once from `github.io`; the local
+      check in W4.4 ran at `/`, not under `/eve_lpstore/`.
 
 ## Done
 
