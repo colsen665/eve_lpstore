@@ -1714,7 +1714,7 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
 | W4.1 | The view outside `main.rs` | W1.1 | sonnet/high | yes | decision: taken (the library, entry point in `web/`); done dfd81e6 |
 | W4.2 | The view's loop in Ratzilla | W4.1, W2.1 | opus/high | yes | decision: taken (WebGL2); done 272e54b |
 | W4.3 | Saved files in the browser | W4.2 | sonnet/medium | no | decision: none; done 94e85ec |
-| W4.4 | The view checked in a browser | W2.2, W3.2, W4.3 | n/a | no | user: open the built page, run a fetch, and check the box drawing, the QR code, every key in the help, a reload served from the cache, and an export download; decision: none |
+| W4.4 | The view checked in a browser | W2.2, W3.2, W4.3 | n/a | no | user: open the built page, run a fetch, and check the box drawing, the QR code, every key in the help, a reload served from the cache, and an export download; decision: none; done (user, 2026-12-05) |
 | W5.1 | Pages build and deploy workflow | W2.2, W4.2 | sonnet/medium | no | security; needs: GitHub Pages enabled for the repository; decision: deploy on a push to `master` or on a release tag |
 | W5.2 | README demo link | W5.1, W4.4 | sonnet/medium | no | exit; decision: none |
 
@@ -1838,7 +1838,9 @@ Checked on 2026-12-05, before any code:
       also writes. The page opens the Cache API store before the view and falls back to
       `MemoryStore`. 460 + 16 + 0 tests; release wasm 2,724,806 bytes. Not run in a browser; the
       object URL is revoked 10 s after the click, which W4.4 confirms.
-- [ ] **W4.4** User-run: the checks in the table's Marks column, in a desktop browser.
+- [x] **W4.4** User-run: the checks in the table's Marks column, in a desktop browser.
+      Observed by the user on 2026-12-05 at a local `trunk serve --release`: the checks pass.
+      One change asked for: `--cache-minutes` defaults to 120 for `--lpstores` and the view.
 
 #### Phase 5: Pages and the README
 
