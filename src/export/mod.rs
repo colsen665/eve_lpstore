@@ -58,6 +58,15 @@ impl ExportRequest {
     }
 }
 
+impl ExportRequest {
+    /// The file name part of the path, which is what a browser download is called: a download
+    /// has no directory to put the file in, so one typed in the prompt is dropped. Both
+    /// separators are taken, since the prompt does not know which system the user is used to.
+    pub fn file_name(&self) -> &str {
+        self.path.rsplit(['/', '\\']).next().unwrap_or(&self.path)
+    }
+}
+
 /// What the file says about the run, which the report itself does not carry, and how the report
 /// was arranged.
 pub struct ExportContext<'a> {
@@ -226,6 +235,20 @@ pub fn json(report: &Report, context: &ExportContext, sdata: &StaticData) -> Str
     let file = build(report, context, sdata);
     // Every field is a string, a number, a sequence, or an option of those, so this cannot fail.
     serde_json::to_string_pretty(&file).expect("the export shape always serializes")
+}
+
+/// The report in the format `format` names. The terminal writes this text to a file and the
+/// browser offers it as a download, so the two cannot differ.
+pub fn render(
+    format: ExportFormat,
+    report: &Report,
+    context: &ExportContext,
+    sdata: &StaticData,
+) -> String {
+    match format {
+        ExportFormat::Csv => csv(report, context, sdata),
+        ExportFormat::Json => json(report, context, sdata),
+    }
 }
 
 /// The number of offers the export writes, which is what a completion message should report.
@@ -436,6 +459,15 @@ fn csv_field(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_download_is_named_by_the_file_name_part_of_the_path() {
+        let name = |path: &str| ExportRequest::parse(path).unwrap().file_name().to_string();
+        assert_eq!(name("out.csv"), "out.csv");
+        assert_eq!(name("/tmp/reports/out.json"), "out.json");
+        assert_eq!(name("C:\\reports\\out.csv"), "out.csv");
+        assert_eq!(name("  spaced.csv "), "spaced.csv");
+    }
+
     use super::*;
     use crate::esi::loyalty::{LoyaltyOffer, RequiredItem};
     use crate::report::Store;

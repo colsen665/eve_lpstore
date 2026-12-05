@@ -7,6 +7,7 @@
 //! An exclusion is per offer ID, wherever the offer is held. Only the view reads the file:
 //! `--lpstores` ignores it, so a script's report does not depend on what was set aside by hand.
 
+use crate::text_store::TextStore;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io;
@@ -75,31 +76,30 @@ pub fn load(config: &Path) -> Loaded {
 /// file that cannot be read or parsed is [`Loaded::Unusable`] with the reason. An offer listed
 /// twice keeps the type of its last entry.
 pub fn load_from(file: &Path) -> Loaded {
-    let text = match std::fs::read_to_string(file) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Loaded::Absent,
-        Err(error) => {
-            return Loaded::Unusable(format!("could not read {}: {}", file.display(), error));
-        }
-    };
-    match serde_json::from_str::<Vec<Entry>>(&text) {
+    match std::fs::read_to_string(file) {
+        Ok(text) => from_text(&text, &file.display().to_string()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Loaded::Absent,
+        Err(error) => Loaded::Unusable(format!("could not read {}: {}", file.display(), error)),
+    }
+}
+
+/// Read the excluded offers from `text`, which came from `origin`, named in the reason when the
+/// text is not usable. Shared by the file and the browser's storage.
+pub fn from_text(text: &str, origin: &str) -> Loaded {
+    match serde_json::from_str::<Vec<Entry>>(text) {
         Ok(entries) => Loaded::Offers(
             entries
                 .into_iter()
                 .map(|entry| (entry.offer_id, entry.type_id))
                 .collect(),
         ),
-        Err(error) => Loaded::Unusable(format!("{} is not valid JSON: {}", file.display(), error)),
+        Err(error) => Loaded::Unusable(format!("{origin} is not valid JSON: {error}")),
     }
 }
 
-/// Write `offers` to `file`, sorted by offer ID, each with the name `item_name` gives its reward
-/// type. Takes an explicit path so a test can write somewhere other than the config directory.
-pub fn save_to(
-    file: &Path,
-    offers: &Excluded,
-    item_name: impl Fn(i32) -> String,
-) -> io::Result<()> {
+/// `offers` as the JSON text the file holds, sorted by offer ID, each with the name `item_name`
+/// gives its reward type.
+pub fn to_text(offers: &Excluded, item_name: impl Fn(i32) -> String) -> String {
     let entries: Vec<Entry> = offers
         .iter()
         .map(|(&offer_id, &type_id)| Entry {
@@ -108,13 +108,43 @@ pub fn save_to(
             item: item_name(type_id),
         })
         .collect();
-    let text =
-        serde_json::to_string_pretty(&entries).expect("the excluded offers always serialize");
+    serde_json::to_string_pretty(&entries).expect("the excluded offers always serialize")
+}
+
+/// Write `offers` to `file`, as [`to_text`] gives them. Takes an explicit path so a test can write
+/// somewhere other than the config directory.
+pub fn save_to(
+    file: &Path,
+    offers: &Excluded,
+    item_name: impl Fn(i32) -> String,
+) -> io::Result<()> {
+    let text = to_text(offers, item_name);
     // The config directory may not exist yet, when no filters have been applied either.
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(file, text)
+}
+
+/// The key the browser's storage keeps the excluded offers under, which is the file's counterpart.
+pub const STORAGE_KEY: &str = "eve_lpstore.exclusions";
+
+/// Read the excluded offers from `store`. Never fails, like [`load_from`].
+pub fn load_from_store(store: &dyn TextStore) -> Loaded {
+    match store.get(STORAGE_KEY) {
+        Ok(Some(text)) => from_text(&text, "the excluded offers in the browser's storage"),
+        Ok(None) => Loaded::Absent,
+        Err(error) => Loaded::Unusable(format!("could not read the excluded offers: {error}")),
+    }
+}
+
+/// Write `offers` to `store`.
+pub fn save_to_store(
+    store: &dyn TextStore,
+    offers: &Excluded,
+    item_name: impl Fn(i32) -> String,
+) -> Result<(), String> {
+    store.set(STORAGE_KEY, &to_text(offers, item_name))
 }
 
 #[cfg(test)]
@@ -251,5 +281,32 @@ mod tests {
             path(config).parent(),
             crate::saved_filters::path(config).parent()
         );
+    }
+
+    #[test]
+    fn the_excluded_offers_round_trip_through_a_text_store() {
+        use crate::text_store::MemoryTextStore;
+        let store = MemoryTextStore::default();
+        assert!(matches!(load_from_store(&store), Loaded::Absent));
+        let offers = Excluded::from([(3, 30486), (1, 34)]);
+        save_to_store(&store, &offers, name).unwrap();
+        assert_eq!(load_from_store(&store).into_offers(), offers);
+        assert_eq!(
+            store.get(STORAGE_KEY).unwrap().unwrap(),
+            to_text(&offers, name)
+        );
+    }
+
+    #[test]
+    fn a_corrupt_stored_value_is_a_reason_and_excludes_nothing() {
+        use crate::text_store::MemoryTextStore;
+        let store = MemoryTextStore::default();
+        for text in ["", "[ not json", "{}", r#"[{"offer_id": 1}]"#] {
+            store.set(STORAGE_KEY, text).unwrap();
+            let loaded = load_from_store(&store);
+            let reason = loaded.reason().unwrap_or_else(|| panic!("{text:?} loaded"));
+            assert!(reason.contains("not valid JSON"), "{reason}");
+            assert!(loaded.into_offers().is_empty());
+        }
     }
 }

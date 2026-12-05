@@ -18,6 +18,7 @@ pub mod web;
 
 use crate::StaticData;
 use crate::esi::ClientStats;
+use crate::export;
 use crate::output;
 use crate::report::{self, Field, LpStoreOptions, OptionError, Resolved, RunEvent};
 use app::{App, LogLine, RunInfo};
@@ -29,7 +30,7 @@ use {
     crate::esi::EsiClient,
     crate::paths::Paths,
     crate::report::Report,
-    crate::{exclusions, export, saved_filters},
+    crate::{exclusions, saved_filters},
     app::{Action, Direction},
     crossterm::event::{self, Event as TermEvent},
     ratatui::DefaultTerminal,
@@ -642,22 +643,25 @@ fn save_exclusions(app: &mut App, file: &Path, sdata: &StaticData) {
     }
 }
 
+/// What the export prompt asks for, built from the report on screen: the request, the number of
+/// offers in it, and the text. `None` when the prompt names nothing usable or there is no report.
+/// Both targets build the text here, so a file and a download hold the same bytes.
+fn export_text(app: &App, sdata: &StaticData) -> Option<(export::ExportRequest, usize, String)> {
+    let request = app.export_request()?;
+    let report = app.report.as_ref()?;
+    let context = export::ExportContext::new(app.region(), &app.filters, report.arrangement());
+    let offers = export::offer_count(report, context.depth);
+    let text = export::render(request.format, report, &context, sdata);
+    Some((request, offers, text))
+}
+
 /// Writes the report on screen to the file the prompt names. Success closes the prompt and says so
 /// in the log; a failure leaves the prompt open with the reason beside the name, so it can be
 /// corrected and tried again. Split from the loop so the write can be tested without a terminal.
 #[cfg(not(target_arch = "wasm32"))]
 fn write_export(app: &mut App, sdata: &StaticData) {
-    let Some(request) = app.export_request() else {
+    let Some((request, offers, text)) = export_text(app, sdata) else {
         return;
-    };
-    let Some(report) = app.report.as_ref() else {
-        return;
-    };
-    let context = export::ExportContext::new(app.region(), &app.filters, report.arrangement());
-    let offers = export::offer_count(report, context.depth);
-    let text = match request.format {
-        export::ExportFormat::Csv => export::csv(report, &context, sdata),
-        export::ExportFormat::Json => export::json(report, &context, sdata),
     };
     match std::fs::write(&request.path, text) {
         Ok(()) => {
@@ -785,6 +789,21 @@ mod tests {
         assert!(!line.is_error);
         assert!(line.text.contains("Wrote 1 offers"), "{}", line.text);
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn the_text_a_download_would_carry_is_the_text_the_file_holds() {
+        for extension in ["csv", "json"] {
+            let path = format!("{}.{extension}", temp_path("same_text"));
+            let mut app = prompt(&path);
+            let sdata = StaticData::default();
+            let (request, offers, text) = export_text(&app, &sdata).unwrap();
+            assert_eq!(request.path, path);
+            assert_eq!(offers, 1);
+            write_export(&mut app, &sdata);
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+            std::fs::remove_file(&path).unwrap();
+        }
     }
 
     #[test]

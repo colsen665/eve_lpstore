@@ -242,8 +242,6 @@ impl FilterForm {
     /// A note about the values as they stand, shown where a field error would be. Used for a saved
     /// filters file that could not be read: worth saying, but not a validation failure, so it does
     /// not stop Enter from applying. A later `set_errors` replaces it.
-    // The browser keeps no filters file yet, so only the terminal has a note to show.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub fn set_note(&mut self, note: Option<String>) {
         self.general_error = note;
     }

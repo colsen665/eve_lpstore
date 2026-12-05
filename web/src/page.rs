@@ -2,11 +2,14 @@
 //! static data fetch the view calls on.
 
 use eve_lpstore::StaticData;
+use eve_lpstore::esi::{CacheApiStore, SharedStore};
 use eve_lpstore::tui::web::{LoadStaticData, View};
 use ratzilla::ratatui::Terminal;
 use ratzilla::{WebGl2Backend, WebRenderer};
 use std::cell::RefCell;
+use std::io;
 use std::rc::Rc;
+use std::sync::Arc;
 use url::Url;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -21,22 +24,32 @@ const STATIC_DATA_FILES: [&str; 4] = [
     "corporation_agent_stations.json",
 ];
 
-/// Starts the view, or, when the page cannot hold it, says why in the page and the console.
+/// The name of the Cache API cache that keeps ESI responses between visits.
+const STORE_NAME: &str = "eve_lpstore";
+
+/// Opens the response store, then starts the view with it, or, when the page cannot hold the view,
+/// says why in the page and the console. The store is opened first so the view's first run already
+/// has it; when it cannot be opened the view says why and keeps responses for the visit only.
 pub fn main() {
     console_error_panic_hook::set_once();
-    if let Err(reason) = start() {
-        let message = format!("eve_lpstore could not start: {reason}");
-        web_sys::console::error_1(&message.as_str().into());
-        if let Some(body) = web_sys::window()
-            .and_then(|window| window.document())
-            .and_then(|document| document.body())
-        {
-            body.set_text_content(Some(&message));
+    wasm_bindgen_futures::spawn_local(async {
+        let store = CacheApiStore::open(STORE_NAME)
+            .await
+            .map(|store| Arc::new(store) as SharedStore);
+        if let Err(reason) = start(store) {
+            let message = format!("eve_lpstore could not start: {reason}");
+            web_sys::console::error_1(&message.as_str().into());
+            if let Some(body) = web_sys::window()
+                .and_then(|window| window.document())
+                .and_then(|document| document.body())
+            {
+                body.set_text_content(Some(&message));
+            }
         }
-    }
+    });
 }
 
-fn start() -> Result<(), String> {
+fn start(store: io::Result<SharedStore>) -> Result<(), String> {
     let window = web_sys::window().ok_or("there is no window")?;
     let page = window
         .location()
@@ -50,7 +63,7 @@ fn start() -> Result<(), String> {
         let data = load_from.clone();
         Box::pin(async move { fetch_static_data(&data).await })
     });
-    let view = Rc::new(RefCell::new(View::new(load, data.as_str())));
+    let view = Rc::new(RefCell::new(View::new(load, data.as_str(), store)));
 
     // Keys are taken on the window rather than through the backend's callback, which listens on
     // the canvas only once it has the focus, and cannot stop the browser's own action for a key:

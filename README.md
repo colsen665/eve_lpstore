@@ -167,8 +167,10 @@ trunk serve
 `trunk serve` builds the page and serves it at `http://127.0.0.1:8080`; `trunk build --release`
 writes it to `web/dist/` instead. The page fetches the four files from `data/` beside it, which
 the build copies from `web/data/`. Without them it opens on the static data dialog with the reason
-the fetch failed. In the browser the view has no response cache yet, keeps no filters or excluded
-offers between visits, and refuses to export.
+the fetch failed. In the browser the view keeps ESI responses in the Cache API, the saved filters and excluded
+offers in `localStorage`, and offers an export as a file download. Where the Cache API is not
+available, such as a page served over plain HTTP from a host other than `localhost`, responses
+are kept for the visit only, and the log says so.
 
 ## Release
 

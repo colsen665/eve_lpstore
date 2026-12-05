@@ -12,6 +12,7 @@ mod rt;
 pub mod saved_filters;
 pub mod static_data;
 mod tasks;
+pub mod text_store;
 #[doc(hidden)]
 pub mod tui;
 

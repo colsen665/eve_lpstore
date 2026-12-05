@@ -525,8 +525,6 @@ impl App {
     }
 
     /// Starts the session with `excluded`, as loaded from the file, without saving anything.
-    // The browser keeps no exclusions yet, so only the terminal loads any.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub fn set_excluded(&mut self, excluded: Excluded) {
         self.excluded = excluded;
         let ids = self.excluded_ids();

@@ -11,6 +11,7 @@
 //! are not shown by the form, so there is nothing to remember about them.
 
 use crate::report::{Field, LpStoreOptions};
+use crate::text_store::TextStore;
 use serde::de::Error as _;
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -154,30 +155,57 @@ pub fn load(config: &Path) -> Loaded {
 /// Read the remembered filters from `file`. Never fails: a missing file is [`Loaded::Absent`], and
 /// a file that cannot be read or parsed is [`Loaded::Unusable`] with the reason.
 pub fn load_from(file: &Path) -> Loaded {
-    let text = match std::fs::read_to_string(file) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Loaded::Absent,
-        Err(error) => {
-            return Loaded::Unusable(format!("could not read {}: {}", file.display(), error));
-        }
-    };
-    match serde_json::from_str::<SavedFilters>(&text) {
-        Ok(filters) => Loaded::Filters(Box::new(filters)),
-        Err(error) => Loaded::Unusable(format!("{} is not valid JSON: {}", file.display(), error)),
+    match std::fs::read_to_string(file) {
+        Ok(text) => from_text(&text, &file.display().to_string()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Loaded::Absent,
+        Err(error) => Loaded::Unusable(format!("could not read {}: {}", file.display(), error)),
     }
 }
 
-/// Write the persisted fields of `options` to `file`, as JSON that is readable and editable by
-/// hand. Takes an explicit path so a test can write somewhere other than the config directory.
+/// Read the remembered filters from `text`, which came from `origin`, named in the reason when the
+/// text is not usable. Shared by the file and the browser's storage, so both read the same format.
+pub fn from_text(text: &str, origin: &str) -> Loaded {
+    match serde_json::from_str::<SavedFilters>(text) {
+        Ok(filters) => Loaded::Filters(Box::new(filters)),
+        Err(error) => Loaded::Unusable(format!("{origin} is not valid JSON: {error}")),
+    }
+}
+
+/// The persisted fields of `options` as the JSON text the file holds, readable and editable by
+/// hand.
+pub fn to_text(options: &LpStoreOptions) -> String {
+    serde_json::to_string_pretty(&SavedFilters::from(options))
+        .expect("the saved filters always serialize")
+}
+
+/// Write the persisted fields of `options` to `file`. Takes an explicit path so a test can write
+/// somewhere other than the config directory.
 pub fn save_to(file: &Path, options: &LpStoreOptions) -> io::Result<()> {
-    let text = serde_json::to_string_pretty(&SavedFilters::from(options))
-        .expect("the saved filters always serialize");
+    let text = to_text(options);
     // The config directory is not created by anything else, and the first apply happens before
     // any other file has been written there.
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(file, text)
+}
+
+/// The key the browser's storage keeps the filters under, which is the file's counterpart.
+pub const STORAGE_KEY: &str = "eve_lpstore.filters";
+
+/// Read the remembered filters from `store`. Never fails, like [`load_from`]: nothing stored is
+/// [`Loaded::Absent`].
+pub fn load_from_store(store: &dyn TextStore) -> Loaded {
+    match store.get(STORAGE_KEY) {
+        Ok(Some(text)) => from_text(&text, "the saved filters in the browser's storage"),
+        Ok(None) => Loaded::Absent,
+        Err(error) => Loaded::Unusable(format!("could not read the saved filters: {error}")),
+    }
+}
+
+/// Write the persisted fields of `options` to `store`.
+pub fn save_to_store(store: &dyn TextStore, options: &LpStoreOptions) -> Result<(), String> {
+    store.set(STORAGE_KEY, &to_text(options))
 }
 
 #[cfg(test)]
@@ -529,6 +557,57 @@ mod tests {
         assert_eq!(
             path(config),
             PathBuf::from("/home/user/.config/eve_lpstore/filters.json")
+        );
+    }
+
+    #[test]
+    fn the_filters_round_trip_through_a_text_store() {
+        use crate::text_store::MemoryTextStore;
+        let store = MemoryTextStore::default();
+        assert!(matches!(load_from_store(&store), Loaded::Absent));
+        let options = LpStoreOptions {
+            lpstore: Some("Caldari Navy".to_string()),
+            depth: Some("5".to_string()),
+            ..Default::default()
+        };
+        save_to_store(&store, &options).unwrap();
+        let Loaded::Filters(filters) = load_from_store(&store) else {
+            panic!("expected filters");
+        };
+        assert_eq!(*filters, SavedFilters::from(&options));
+        // The stored text is what the file would hold.
+        assert_eq!(store.get(STORAGE_KEY).unwrap().unwrap(), to_text(&options));
+    }
+
+    #[test]
+    fn a_corrupt_stored_value_is_a_reason_not_a_panic() {
+        use crate::text_store::MemoryTextStore;
+        let store = MemoryTextStore::default();
+        for text in ["", "{ not json", "{\"depth\": 10}", "[]"] {
+            store.set(STORAGE_KEY, text).unwrap();
+            let loaded = load_from_store(&store);
+            let reason = loaded.reason().unwrap_or_else(|| panic!("{text:?} loaded"));
+            assert!(reason.contains("not valid JSON"), "{reason}");
+            assert!(reason.contains("browser's storage"), "{reason}");
+        }
+    }
+
+    #[test]
+    fn a_failing_store_is_a_reason_and_a_save_error() {
+        struct Broken;
+        impl TextStore for Broken {
+            fn get(&self, _: &str) -> Result<Option<String>, String> {
+                Err("storage is disabled".to_string())
+            }
+            fn set(&self, _: &str, _: &str) -> Result<(), String> {
+                Err("quota exceeded".to_string())
+            }
+        }
+        let loaded = load_from_store(&Broken);
+        assert!(loaded.reason().unwrap().contains("storage is disabled"));
+        assert_eq!(
+            save_to_store(&Broken, &LpStoreOptions::default()),
+            Err("quota exceeded".to_string())
         );
     }
 }

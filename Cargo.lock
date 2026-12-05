@@ -614,6 +614,7 @@ dependencies = [
  "reqwest",
  "url",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 
