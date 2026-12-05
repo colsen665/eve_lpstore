@@ -1703,6 +1703,21 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
 
 ### A WASM demo with Ratzilla
 
+| ID | Title | Depends on | Model | Full CI | Marks |
+|---|---|---|---|---|---|
+| W1.1 | The library builds for `wasm32` | none | opus/high | yes | decision: none |
+| W1.2 | CI builds the library for `wasm32` | W1.1 | sonnet/medium | no | decision: none |
+| W2.1 | `StaticData` from four texts | none | sonnet/medium | no | decision: none |
+| W2.2 | Static data extracted at build time | W2.1 | sonnet/medium | no | decision: how the build step runs the extraction without the platform data directory |
+| W3.1 | The ESI cache behind a store trait | W1.1 | opus/high | yes | decision: none |
+| W3.2 | The browser response store | W3.1 | opus/medium | yes | decision: IndexedDB or the Cache API |
+| W4.1 | The view outside `main.rs` | W1.1 | sonnet/high | yes | decision: the library or a `web/` workspace crate |
+| W4.2 | The view's loop in Ratzilla | W4.1, W2.1 | opus/high | yes | decision: DOM, canvas, or WebGL2 backend |
+| W4.3 | Saved files in the browser | W4.2 | sonnet/medium | no | decision: none |
+| W4.4 | The view checked in a browser | W2.2, W3.2, W4.3 | n/a | no | user: open the built page, run a fetch, and check the box drawing, the QR code, every key in the help, a reload served from the cache, and an export download; decision: none |
+| W5.1 | Pages build and deploy workflow | W2.2, W4.2 | sonnet/medium | no | security; needs: GitHub Pages enabled for the repository; decision: deploy on a push to `master` or on a release tag |
+| W5.2 | README demo link | W5.1, W4.4 | sonnet/medium | no | exit; decision: none |
+
 The full-screen view built for `wasm32-unknown-unknown` with Ratzilla, hosted on GitHub Pages,
 and linked as **demo** in the README's first paragraph. GitHub strips `<iframe>` and `<script>`
 from a README, so the README can link to the demo but cannot run it in place. Decisions taken
@@ -1724,51 +1739,66 @@ Checked on 2026-12-05, before any code:
 
 #### Phase 1: The library builds for the browser
 
-- [ ] Split dependencies by target in `Cargo.toml`. Natively nothing changes. On `wasm32`, tokio
-      keeps only `sync`, reqwest drops `rustls-tls` and uses its fetch backend, and the platform
-      dependencies that cannot build there move behind `cfg(not(target_arch = "wasm32"))`.
-      To check by building: `rand` 0.8 needs `getrandom`'s `js` feature, `chrono` needs
-      `wasmbind` for the current time, and whether `directories` and `zip` build at all.
-- [ ] Replace what has no browser runtime, behind `cfg`: `tokio::spawn` and `JoinSet`
+- [ ] **W1.1** Split dependencies by target in `Cargo.toml`. Natively nothing changes. On
+      `wasm32`, tokio keeps only `sync`, reqwest drops `rustls-tls` and uses its fetch backend,
+      and the platform dependencies that cannot build there move behind
+      `cfg(not(target_arch = "wasm32"))`. To check by building: `rand` 0.8 needs `getrandom`'s
+      `js` feature, `chrono` needs `wasmbind` for the current time, and whether `directories` and
+      `zip` build at all.
+- [ ] **W1.1** Replace what has no browser runtime, behind `cfg`: `tokio::spawn` and `JoinSet`
       (`src/tasks/mod.rs`, `src/report/pipeline.rs`) with `wasm_bindgen_futures::spawn_local` and
       a join over the spawned futures; `tokio::time::sleep` with `gloo-timers`; `std::time::Instant`
       and `tokio::time::Instant` with `web-time`. `Semaphore`, `mpsc`, and `OnceCell` stay.
-- [ ] The browser cannot set `User-Agent`. On `wasm32` the client sends `DEFAULT_USER_AGENT` as
-      `X-User-Agent`, which the preflight allows.
-- [ ] CI runs `cargo build --lib --target wasm32-unknown-unknown`, so the browser build cannot
-      break unseen.
+- [ ] **W1.1** The browser cannot set `User-Agent`. On `wasm32` the client sends
+      `DEFAULT_USER_AGENT` as `X-User-Agent`, which the preflight allows (`src/esi/mod.rs`).
+- [ ] **W1.1** Tests: `cargo test --locked` passes natively with no test removed;
+      `cargo build --lib --target wasm32-unknown-unknown` succeeds; a native test of the function
+      that names the user-agent header for each target.
+- [ ] **W1.2** CI runs `cargo build --lib --target wasm32-unknown-unknown`
+      (`.github/workflows/ci.yml`), so the browser build cannot break unseen. Tests: the job runs
+      on a branch push.
 
 #### Phase 2: Static data shipped with the page
 
-- [ ] A build step downloads the archive, runs the existing extraction, and writes the four JSON
-      files into the site. The page fetches them gzipped at start, about 0.7 MB.
-- [ ] `StaticData` gains a constructor from the four texts, so the browser build reads no files.
+- [ ] **W2.1** `StaticData` gains a constructor from the four texts (`src/static_data/`), so the
+      browser build reads no files. Tests: on the fixtures, the constructor gives the same
+      `StaticData` as loading the same texts from files.
+- [ ] **W2.2** A build step downloads the archive, runs the existing extraction
+      (`src/static_data/sde.rs`), and writes the four JSON files into the site. The page fetches
+      them gzipped at start, about 0.7 MB. Tests: the step's output loads through the W2.1
+      constructor in a native test or a CI step.
 
 #### Phase 3: The response cache in the browser
 
-- [ ] The ESI cache in `src/esi/mod.rs` (`check_cache`, `list_cache`, `write_cache`) goes behind a
-      trait with the file store as the native implementation and a browser store on `wasm32`.
-      16 MB is past the usual `localStorage` quota of about 5 MB, so the browser store is
-      IndexedDB or the Cache API; which one is open.
-- [ ] Expiry works as natively: an entry is used until ESI's `Expires`, then refetched.
+- [ ] **W3.1** The ESI cache in `src/esi/mod.rs` (`check_cache`, `list_cache`, `write_cache`) goes
+      behind a trait, with the file store as the native implementation. Expiry stays as it is: an
+      entry is used until ESI's `Expires`, then refetched. Tests: the existing cache tests pass
+      unchanged through the file store, and an in-memory store passes the same expiry tests.
+- [ ] **W3.2** A browser store on `wasm32`. 16 MB is past the usual `localStorage` quota of about
+      5 MB, so it is IndexedDB or the Cache API. Tests: the store-agnostic expiry tests, run with
+      `wasm-bindgen-test` in a headless browser if CI can provide one; otherwise W4.4 covers it.
 
 #### Phase 4: The view in Ratzilla
 
-- [ ] Move `tui` out of `main.rs` into the library, or into a `web/` workspace crate that shares
-      it; which one is open.
-- [ ] Replace the loop at `src/tui/mod.rs` (`spawn_blocking`, `event::poll`, `try_recv`) on
-      `wasm32` with Ratzilla's key callback and draw loop. `App` in `src/tui/app.rs` stays as it
-      is; a small layer turns Ratzilla's key events into the crossterm `KeyEvent` it takes.
-- [ ] Saved filters and exclusions go to `localStorage`; export becomes a file download.
-- [ ] The Ratzilla backend, DOM, canvas, or WebGL2, is open; it decides how the box-drawing
-      characters and the QR code render, which needs a look in a browser.
+- [ ] **W4.1** Move `tui` out of `main.rs` into the library, or into a `web/` workspace crate that
+      shares it. Tests: every existing test passes; no behaviour change.
+- [ ] **W4.2** Replace the loop at `src/tui/mod.rs` (`spawn_blocking`, `event::poll`, `try_recv`)
+      on `wasm32` with Ratzilla's key callback and draw loop. `App` in `src/tui/app.rs` stays as
+      it is; a small layer turns Ratzilla's key events into the crossterm `KeyEvent` it takes.
+      The backend, DOM, canvas, or WebGL2, decides how the box-drawing characters and the QR code
+      render. Tests: a native test maps every key the help lists through the layer; the render
+      tests in `src/tui/ui/tests.rs` pass unchanged.
+- [ ] **W4.3** Saved filters and exclusions go to `localStorage`; export becomes a file download.
+      Tests: the save and load round trips, against an in-memory stand-in for `localStorage`.
+- [ ] **W4.4** User-run: the checks in the table's Marks column, in a desktop browser.
 
 #### Phase 5: Pages and the README
 
-- [ ] A workflow builds the site with `trunk` (or `wasm-bindgen` directly) and deploys it to
-      GitHub Pages. When it deploys, on a push to `master` or on a release tag, is open.
-- [ ] The README's first paragraph links the Pages URL as **demo**, and says the first visit
-      fetches about 2,200 ESI responses.
+- [ ] **W5.1** A workflow builds the site with `trunk` (or `wasm-bindgen` directly) and deploys it
+      to GitHub Pages, with only the permissions the deploy needs. Tests: a run on a branch builds
+      the site without deploying.
+- [ ] **W5.2** The README's first paragraph links the Pages URL as **demo**, and says the first
+      visit fetches about 2,200 ESI responses. Tests: the link opens the deployed page.
 
 ## Done
 

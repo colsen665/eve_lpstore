@@ -41,5 +41,5 @@ leaves out a task that still lacks a required field.
 | T5 | Areas touched: modules, files or shared code it changes | yes | Named in the checklist items, as file paths. |
 | T6 | Size: fits one agent, or the parts it is split into | yes | One row per agent-sized task; a phase too large for one agent gets several rows. |
 | T7 | Model and effort suited to its complexity | recommended | The Model column, e.g. `sonnet/medium`, `opus/high`. |
-| T8 | Marks: exit task, user-run (and what the user does), needs from the user, full CI, security review | when they apply | Marks column, comma-separated: `exit`, `user: <what to do>`, `needs: <what>`, `security`; the Full CI column `yes` or `no`. |
+| T8 | Marks: exit task, user-run (and what the user does), needs from the user, full CI, security review | when they apply | Marks column, separated by semicolons: `exit`, `user: <what to do>`, `needs: <what>`, `security`; the Full CI column `yes` or `no`. |
 | T9 | Whether it may need a new decision (an ID is then pre-assigned) | yes | `decision: <the question>` or `decision: none` in the Marks column. The user is asked any question before the run. |
