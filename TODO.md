@@ -1909,8 +1909,9 @@ Security review of W5.1 (Fable, high, 2026-12-05). Findings and what was done:
       files answer 200 (792,039 bytes compressed in all), the `.gitignore` and `.trunk-lock` are
       not published, and ESI answers `access-control-allow-origin: *` to the `github.io` origin.
       The release `v0.3.0` (run 47579923387) has both archives and `SHA256SUMS`.
-- [ ] **W5.2** User: open the demo in a browser and run The Forge once from `github.io`; the local
+- [x] **W5.2** User: open the demo in a browser and run The Forge once from `github.io`; the local
       check in W4.4 ran at `/`, not under `/eve_lpstore/`.
+      Observed by the user on 2026-12-06: the page works.
 
 ## Done
 
