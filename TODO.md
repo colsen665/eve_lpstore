@@ -1701,6 +1701,75 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
       return predates this feature (it was already there in 82a8fea); the Group block is appended
       on that path too, so it still shows.
 
+### A WASM demo with Ratzilla
+
+The full-screen view built for `wasm32-unknown-unknown` with Ratzilla, hosted on GitHub Pages,
+and linked as **demo** in the README's first paragraph. GitHub strips `<iframe>` and `<script>`
+from a README, so the README can link to the demo but cannot run it in place. Decisions taken
+before the work:
+
+- The demo prices from live ESI data and keeps the responses in the browser between visits.
+- The native binary keeps its behaviour, its file cache, and its tests.
+
+Checked on 2026-12-05, before any code:
+
+- Ratzilla 0.3.1 depends on `ratatui ^0.30.1`, so it shares this project's ratatui.
+- ESI answers with `access-control-allow-origin: *`. Its preflight allows the `x-user-agent` and
+  `x-compatibility-date` headers, and it exposes `X-Pages`, `Retry-After`, `Etag`, the error-limit
+  headers, and the rate-limit headers to the page.
+- The static data archive allows any origin, but it is 99.8 MB. The four extracted files the
+  program reads are 7.2 MB, and 711 KB after `gzip -9`.
+- A cold run on The Forge reads 2,054 per-type market-order endpoints and 125 LP stores, 16 MB in
+  the native cache.
+
+#### Phase 1: The library builds for the browser
+
+- [ ] Split dependencies by target in `Cargo.toml`. Natively nothing changes. On `wasm32`, tokio
+      keeps only `sync`, reqwest drops `rustls-tls` and uses its fetch backend, and the platform
+      dependencies that cannot build there move behind `cfg(not(target_arch = "wasm32"))`.
+      To check by building: `rand` 0.8 needs `getrandom`'s `js` feature, `chrono` needs
+      `wasmbind` for the current time, and whether `directories` and `zip` build at all.
+- [ ] Replace what has no browser runtime, behind `cfg`: `tokio::spawn` and `JoinSet`
+      (`src/tasks/mod.rs`, `src/report/pipeline.rs`) with `wasm_bindgen_futures::spawn_local` and
+      a join over the spawned futures; `tokio::time::sleep` with `gloo-timers`; `std::time::Instant`
+      and `tokio::time::Instant` with `web-time`. `Semaphore`, `mpsc`, and `OnceCell` stay.
+- [ ] The browser cannot set `User-Agent`. On `wasm32` the client sends `DEFAULT_USER_AGENT` as
+      `X-User-Agent`, which the preflight allows.
+- [ ] CI runs `cargo build --lib --target wasm32-unknown-unknown`, so the browser build cannot
+      break unseen.
+
+#### Phase 2: Static data shipped with the page
+
+- [ ] A build step downloads the archive, runs the existing extraction, and writes the four JSON
+      files into the site. The page fetches them gzipped at start, about 0.7 MB.
+- [ ] `StaticData` gains a constructor from the four texts, so the browser build reads no files.
+
+#### Phase 3: The response cache in the browser
+
+- [ ] The ESI cache in `src/esi/mod.rs` (`check_cache`, `list_cache`, `write_cache`) goes behind a
+      trait with the file store as the native implementation and a browser store on `wasm32`.
+      16 MB is past the usual `localStorage` quota of about 5 MB, so the browser store is
+      IndexedDB or the Cache API; which one is open.
+- [ ] Expiry works as natively: an entry is used until ESI's `Expires`, then refetched.
+
+#### Phase 4: The view in Ratzilla
+
+- [ ] Move `tui` out of `main.rs` into the library, or into a `web/` workspace crate that shares
+      it; which one is open.
+- [ ] Replace the loop at `src/tui/mod.rs` (`spawn_blocking`, `event::poll`, `try_recv`) on
+      `wasm32` with Ratzilla's key callback and draw loop. `App` in `src/tui/app.rs` stays as it
+      is; a small layer turns Ratzilla's key events into the crossterm `KeyEvent` it takes.
+- [ ] Saved filters and exclusions go to `localStorage`; export becomes a file download.
+- [ ] The Ratzilla backend, DOM, canvas, or WebGL2, is open; it decides how the box-drawing
+      characters and the QR code render, which needs a look in a browser.
+
+#### Phase 5: Pages and the README
+
+- [ ] A workflow builds the site with `trunk` (or `wasm-bindgen` directly) and deploys it to
+      GitHub Pages. When it deploys, on a push to `master` or on a release tag, is open.
+- [ ] The README's first paragraph links the Pages URL as **demo**, and says the first visit
+      fetches about 2,200 ESI responses.
+
 ## Done
 
 - [x] Shared errors keep their structure (`SharedError`), so `RateLimit`, `Throttle`, and `Esi` fields survive request sharing.
