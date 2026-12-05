@@ -1705,10 +1705,10 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
 
 | ID | Title | Depends on | Model | Full CI | Marks |
 |---|---|---|---|---|---|
-| W1.1 | The library builds for `wasm32` | none | opus/high | yes | decision: none |
-| W1.2 | CI builds the library for `wasm32` | W1.1 | sonnet/medium | no | decision: none |
-| W2.1 | `StaticData` from four texts | none | sonnet/medium | no | decision: none |
-| W2.2 | Static data extracted at build time | W2.1 | sonnet/medium | no | decision: taken (a Cargo example) |
+| W1.1 | The library builds for `wasm32` | none | opus/high | yes | decision: none; done 4c10a0c |
+| W1.2 | CI builds the library for `wasm32` | W1.1 | sonnet/medium | no | decision: none; done db476cf |
+| W2.1 | `StaticData` from four texts | none | sonnet/medium | no | decision: none; done 6c26683 |
+| W2.2 | Static data extracted at build time | W2.1 | sonnet/medium | no | decision: taken (a Cargo example); done b65c147 |
 | W3.1 | The ESI cache behind a store trait | W1.1 | opus/high | yes | decision: none |
 | W3.2 | The browser response store | W3.1 | opus/medium | yes | decision: taken (the Cache API) |
 | W4.1 | The view outside `main.rs` | W1.1 | sonnet/high | yes | decision: taken (the library, entry point in `web/`) |
@@ -1735,6 +1735,11 @@ before the work:
   dependencies. (2026-12-05)
 - W4.2: Ratzilla's WebGL2 backend. Whether its glyphs draw the box characters and the QR code
   without gaps is checked in W4.4. (2026-12-05)
+- W4.1 and W4.2: crossterm 0.29 does not build for `wasm32`, even without default features
+  (5 errors in `terminal::sys`, observed in W1.1), so `App` cannot take crossterm's `KeyEvent`
+  there. A `tui::keys` module re-exports crossterm's `KeyCode`, `KeyEvent`, `KeyEventKind`, and
+  `KeyModifiers` natively, and defines same-named types with the variants `App` uses on `wasm32`.
+  `ratatui` 0.30 without default features does build for `wasm32`. (2026-12-05)
 
 Checked on 2026-12-05, before any code:
 
@@ -1749,34 +1754,46 @@ Checked on 2026-12-05, before any code:
 
 #### Phase 1: The library builds for the browser
 
-- [ ] **W1.1** Split dependencies by target in `Cargo.toml`. Natively nothing changes. On
+- [x] **W1.1** Split dependencies by target in `Cargo.toml`. Natively nothing changes. On
       `wasm32`, tokio keeps only `sync`, reqwest drops `rustls-tls` and uses its fetch backend,
       and the platform dependencies that cannot build there move behind
       `cfg(not(target_arch = "wasm32"))`. To check by building: `rand` 0.8 needs `getrandom`'s
       `js` feature, `chrono` needs `wasmbind` for the current time, and whether `directories` and
       `zip` build at all.
-- [ ] **W1.1** Replace what has no browser runtime, behind `cfg`: `tokio::spawn` and `JoinSet`
+- [x] **W1.1** Replace what has no browser runtime, behind `cfg`: `tokio::spawn` and `JoinSet`
       (`src/tasks/mod.rs`, `src/report/pipeline.rs`) with `wasm_bindgen_futures::spawn_local` and
       a join over the spawned futures; `tokio::time::sleep` with `gloo-timers`; `std::time::Instant`
       and `tokio::time::Instant` with `web-time`. `Semaphore`, `mpsc`, and `OnceCell` stay.
-- [ ] **W1.1** The browser cannot set `User-Agent`. On `wasm32` the client sends
+- [x] **W1.1** The browser cannot set `User-Agent`. On `wasm32` the client sends
       `DEFAULT_USER_AGENT` as `X-User-Agent`, which the preflight allows (`src/esi/mod.rs`).
-- [ ] **W1.1** Tests: `cargo test --locked` passes natively with no test removed;
+- [x] **W1.1** Tests: `cargo test --locked` passes natively with no test removed;
       `cargo build --lib --target wasm32-unknown-unknown` succeeds; a native test of the function
       that names the user-agent header for each target.
-- [ ] **W1.2** CI runs `cargo build --lib --target wasm32-unknown-unknown`
+      Observed: 196 + 244 + 0 tests natively (195 before, plus the header test); the `wasm32`
+      library build and clippy for `wasm32` are clean. `directories` and `zip` build for `wasm32`;
+      chrono's `wasmbind` was already on through its defaults. The runtime shims are in
+      `src/rt.rs`. Compile-checked only: nothing has run in a browser yet.
+- [x] **W1.2** CI runs `cargo build --lib --target wasm32-unknown-unknown`
       (`.github/workflows/ci.yml`), so the browser build cannot break unseen. Tests: the job runs
       on a branch push.
+      Observed: the workflow parses and the `wasm` job's two commands pass locally.
+- [ ] **W1.2** Check that the `wasm` job runs and passes on the first branch push.
 
 #### Phase 2: Static data shipped with the page
 
-- [ ] **W2.1** `StaticData` gains a constructor from the four texts (`src/static_data/`), so the
+- [x] **W2.1** `StaticData` gains a constructor from the four texts (`src/static_data/`), so the
       browser build reads no files. Tests: on the fixtures, the constructor gives the same
       `StaticData` as loading the same texts from files.
-- [ ] **W2.2** A build step downloads the archive, runs the existing extraction
+      Observed: `StaticData::from_texts`; loading from disk goes through it. An agent text of
+      another version is refused with `AgentCacheVersion`. 198 + 244 + 0 tests.
+- [x] **W2.2** A build step downloads the archive, runs the existing extraction
       (`src/static_data/sde.rs`), and writes the four JSON files into the site. The page fetches
       them gzipped at start, about 0.7 MB. Tests: the step's output loads through the W2.1
       constructor in a native test or a CI step.
+      Observed: `StaticData::extract_to(dir)` and `examples/extract_static_data.rs <out-dir>`
+      write `regions.json`, `corporations.json`, `types.json`, and
+      `corporation_agent_stations.json`; a test loads an extracted in-memory archive through
+      `from_texts`. 200 + 244 + 0 tests. Not run against the real archive.
 
 #### Phase 3: The response cache in the browser
 
@@ -1794,7 +1811,8 @@ Checked on 2026-12-05, before any code:
       shares it. Tests: every existing test passes; no behaviour change.
 - [ ] **W4.2** Replace the loop at `src/tui/mod.rs` (`spawn_blocking`, `event::poll`, `try_recv`)
       on `wasm32` with Ratzilla's key callback and draw loop. `App` in `src/tui/app.rs` stays as
-      it is; a small layer turns Ratzilla's key events into the crossterm `KeyEvent` it takes.
+      it is; a small layer turns Ratzilla's key events into the `tui::keys` mirror of
+      crossterm's `KeyEvent` that it takes on `wasm32`.
       The backend, DOM, canvas, or WebGL2, decides how the box-drawing characters and the QR code
       render. Tests: a native test maps every key the help lists through the layer; the render
       tests in `src/tui/ui/tests.rs` pass unchanged.
