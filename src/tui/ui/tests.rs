@@ -742,7 +742,7 @@ fn the_cache_minutes_field_explains_the_blank_default_and_zero() {
     let text = view_text(&app, MIN_WIDTH, MIN_HEIGHT);
     assert!(text.contains("Minutes past ESI Expires."), "{text}");
     assert!(
-        text.contains("Blank: filtered corp count; 0 disables."),
+        text.contains("Blank for 120; 0 disables."),
         "the two existing defaults are explained: {text}"
     );
 }

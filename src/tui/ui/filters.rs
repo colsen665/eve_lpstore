@@ -185,7 +185,7 @@ pub(super) fn hint(field: FormField, sdata: &StaticData) -> String {
                 .to_string()
         }
         FormField::Text(Field::CacheMinutes) => {
-            "Minutes past ESI Expires.\nBlank: filtered corp count; 0 disables.".to_string()
+            format!("Minutes past ESI Expires.\nBlank for {DEFAULT_CACHE_MINUTES}; 0 disables.")
         }
         FormField::Expire => {
             "Space toggles. Ignore cached responses and call the API again.".to_string()

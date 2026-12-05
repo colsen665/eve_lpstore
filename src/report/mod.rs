@@ -15,8 +15,8 @@ use std::time::Duration;
 
 pub use arrange::{Arrangement, DEFAULT_LP_BUDGET, GroupSort, OfferFilter};
 pub use options::{
-    DEFAULT_DEPTH, DEFAULT_REGION_ID, Field, FieldSpec, FilterSummary, LpStoreOptions, NamedValue,
-    OptionError, Parsed, Resolved, SystemSummary, region_id,
+    DEFAULT_CACHE_MINUTES, DEFAULT_DEPTH, DEFAULT_REGION_ID, Field, FieldSpec, FilterSummary,
+    LpStoreOptions, NamedValue, OptionError, Parsed, Resolved, SystemSummary, region_id,
 };
 pub use pipeline::run;
 

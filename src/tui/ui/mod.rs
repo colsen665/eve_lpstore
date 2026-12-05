@@ -9,7 +9,7 @@ use super::qr;
 use crate::esi::ClientStats;
 use crate::format::{format_isk, format_number, format_optional};
 use crate::output;
-use crate::report::{Arrangement, Field, Group, GroupSort};
+use crate::report::{Arrangement, DEFAULT_CACHE_MINUTES, Field, Group, GroupSort};
 use crate::{OfferResult, StaticData};
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
