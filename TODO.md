@@ -1715,7 +1715,7 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
 | W4.2 | The view's loop in Ratzilla | W4.1, W2.1 | opus/high | yes | decision: taken (WebGL2); done 272e54b |
 | W4.3 | Saved files in the browser | W4.2 | sonnet/medium | no | decision: none; done 94e85ec |
 | W4.4 | The view checked in a browser | W2.2, W3.2, W4.3 | n/a | no | user: open the built page, run a fetch, and check the box drawing, the QR code, every key in the help, a reload served from the cache, and an export download; decision: none; done (user, 2026-12-05) |
-| W5.1 | Pages build and deploy workflow | W2.2, W4.2 | sonnet/medium | no | security; needs: GitHub Pages enabled for the repository; decision: deploy on a push to `master` or on a release tag |
+| W5.1 | Pages build and deploy workflow | W2.2, W4.2 | sonnet/medium | no | security; needs: GitHub Pages enabled for the repository; decision: taken (a release tag); done 5746a42 |
 | W5.2 | README demo link | W5.1, W4.4 | sonnet/medium | no | exit; decision: none |
 
 The full-screen view built for `wasm32-unknown-unknown` with Ratzilla, hosted on GitHub Pages,
@@ -1844,12 +1844,43 @@ Checked on 2026-12-05, before any code:
 
 #### Phase 5: Pages and the README
 
-- [ ] **W5.1** Found in W4.2: trunk writes absolute asset paths, so a project site needs
+- [x] **W5.1** Found in W4.2: trunk writes absolute asset paths, so a project site needs
       `--public-url /eve_lpstore/` (or `./`); the page fetches `data/` relative to its address,
       so the address needs its trailing slash; `dist/data/` gets a copy of `web/data/.gitignore`.
-- [ ] **W5.1** A workflow builds the site with `trunk` (or `wasm-bindgen` directly) and deploys it
+- [x] **W5.1** A workflow builds the site with `trunk` (or `wasm-bindgen` directly) and deploys it
       to GitHub Pages, with only the permissions the deploy needs. Tests: a run on a branch builds
       the site without deploying.
+      Observed: `.github/workflows/pages.yml`. Every branch push builds; a `v*` tag on `master`
+      also deploys. A local rehearsal of the build steps gave asset paths under `/eve_lpstore/`
+      and the four files in `dist/data/`; trunk ran `--offline` with `wasm-bindgen` 0.2.129 and
+      `wasm-opt` 131 from `PATH`, and downloaded nothing.
+- [ ] **W5.1** Check that the workflow builds without deploying on the first branch push.
+- [ ] **W5.1** User, on GitHub, before the first `v*` tag: Settings → Pages → Source "GitHub
+      Actions"; Settings → Environments → `github-pages` → a Tag rule `v*` in place of the
+      `master` branch rule (from memory, not checked: the automatic environment allows only the
+      default branch, which rejects a tag deploy); recommended, a tag ruleset on `v*` that only
+      the owner can create, which also protects `release.yml`.
+- [ ] Pin the actions in `ci.yml`, `release.yml` and `pages.yml` by commit SHA, and add
+      Dependabot for `github-actions` to keep the pins current (W5.1 review, finding 4).
+
+Security review of W5.1 (Fable, high, 2026-12-05). Findings and what was done:
+
+1. Medium: the `github-pages` environment rule is the only server-side gate on deploys. Left to
+   the user (the GitHub item above).
+2. Medium: trunk downloaded `wasm-bindgen` and `wasm-opt` without checksums, and they process the
+   deployed wasm before trunk computes its integrity hashes. Fixed: both installed and verified,
+   trunk runs `--offline`.
+3. Medium-low: a tag build restored a cache that any job on `master` can write, holding the trunk
+   executable. Fixed: no cache on tag builds.
+4. Low: actions referenced by major tag, as in the other workflows. Deferred to the item above.
+5. Low: concurrency allowed two tag deploys at once. Fixed: one `pages-deploy` group.
+6. Low: `trunk build` ran cargo without `--locked`. Fixed.
+7. Low: a tag deployed any commit it points at. Fixed: a tag build fails unless its commit is
+   on `master`.
+8. Informational: the static data archive has no checksum, so a re-run publishes newer data;
+   no HTML injection path from the data was found; the page shares the owner's `github.io`
+   origin, with namespaced keys; GitHub Pages cannot set a Content-Security-Policy header.
+
 - [ ] **W5.2** The README's first paragraph links the Pages URL as **demo**, and says the first
       visit fetches about 2,200 ESI responses. Tests: the link opens the deployed page.
 
