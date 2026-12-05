@@ -129,6 +129,14 @@ cargo fmt --check
 
 CI runs these on Linux, Windows, and macOS for every push and pull request.
 
+The library also builds for the browser, without the terminal view, the response cache, or the
+static data download:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo build --lib --target wasm32-unknown-unknown
+```
+
 ## Release
 
 1. Set the new `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`, and commit.

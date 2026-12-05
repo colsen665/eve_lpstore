@@ -6,6 +6,7 @@ pub mod format;
 pub mod lpstore;
 pub mod paths;
 pub mod report;
+mod rt;
 pub mod saved_filters;
 pub mod static_data;
 mod tasks;

@@ -10,16 +10,30 @@ keywords = ["eve-online", "esi", "loyalty-points", "market", "tui"]
 categories = ["command-line-utilities", "games"]
 
 [dependencies]
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-tokio = { version = "1", features = ["full"] }
 chrono = { version = "0.4", features = ["serde"] }
 url = "2"
 rand = "0.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
-ratatui = "0.30"
-crossterm = "0.29"
 qrcode = { version = "0.14", default-features = false }
 directories = "6"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["full"] }
+# The terminal view, which only the native binary has. crossterm, and ratatui's crossterm backend,
+# do not build for wasm32 with their default features.
+ratatui = "0.30"
+crossterm = "0.29"
+
+# The browser build: reqwest sends through the page's fetch, and tokio keeps only the primitives
+# that need no runtime. Spawning, timers, and the clock come from the browser (src/rt.rs).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+tokio = { version = "1", default-features = false, features = ["sync"] }
+getrandom = { version = "0.2", features = ["js"] }
+wasm-bindgen-futures = "0.4"
+gloo-timers = { version = "0.3", features = ["futures"] }
+web-time = "1"

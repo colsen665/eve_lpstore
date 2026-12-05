@@ -7,6 +7,7 @@ mod error;
 #[cfg(test)]
 mod fixtures;
 mod routes;
+#[cfg(not(target_arch = "wasm32"))]
 mod sde;
 mod security;
 

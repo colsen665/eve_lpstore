@@ -488,6 +488,8 @@ dependencies = [
  "chrono",
  "crossterm",
  "directories",
+ "getrandom 0.2.17",
+ "gloo-timers",
  "qrcode",
  "rand 0.8.8",
  "ratatui",
@@ -497,6 +499,8 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "url",
+ "wasm-bindgen-futures",
+ "web-time",
  "zip",
 ]
 
@@ -649,6 +653,18 @@ dependencies = [
  "libc",
  "r-efi 6.0.0",
  "rand_core 0.10.1",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "gloo-timers"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbb143cf96099802033e0d4f4963b19fd2e0b728bcf076cd9cf7f6634f092994"
+dependencies = [
+ "futures-channel",
+ "futures-core",
+ "js-sys",
  "wasm-bindgen",
 ]
 

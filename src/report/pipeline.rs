@@ -4,12 +4,12 @@ use crate::esi::loyalty::LoyaltyOffer;
 use crate::esi::{ClientStats, EsiClient};
 use crate::expenses::{ItemPrices, PricingError};
 use crate::lpstore::{LpStore, OfferError, OfferResult};
+use crate::rt::JoinSet;
+use crate::rt::clock::Instant;
 use crate::tasks::TaskPool;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Instant;
 use tokio::sync::mpsc::UnboundedSender;
-use tokio::task::JoinSet;
 
 /// Fetches the loyalty offers of every corporation in `resolved`, puts the corporations whose
 /// offers are identical in one store, prices each distinct offer once, and groups the stores that

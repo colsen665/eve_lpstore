@@ -5,16 +5,78 @@ pub mod markets;
 pub mod retry;
 pub mod universe;
 
+use crate::rt::clock::{SystemTime, UNIX_EPOCH};
+use crate::rt::time;
 use error::{EsiError, SharedError};
-use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderValue, USER_AGENT};
+use reqwest::header::{ACCEPT, AUTHORIZATION, HeaderMap, HeaderName, HeaderValue, USER_AGENT};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::collections::{BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tokio::sync::{OnceCell, Semaphore};
+
+/// The cache's file operations. Natively these are tokio's.
+#[cfg(not(target_arch = "wasm32"))]
+use tokio::fs as files;
+
+/// The cache's file operations in the browser, which has no file system: each one fails as
+/// unsupported, so every lookup misses, and a write is logged as failed and otherwise dropped.
+/// They are only reached when a cache directory is set, which nothing in the browser does.
+#[cfg(target_arch = "wasm32")]
+mod files {
+    use std::ffi::OsString;
+    use std::io;
+    use std::path::Path;
+
+    fn unsupported() -> io::Error {
+        io::Error::new(io::ErrorKind::Unsupported, "the browser has no file system")
+    }
+
+    pub(super) async fn read_to_string(_: impl AsRef<Path>) -> io::Result<String> {
+        Err(unsupported())
+    }
+
+    pub(super) async fn remove_file(_: impl AsRef<Path>) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub(super) async fn create_dir_all(_: impl AsRef<Path>) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub(super) async fn write(_: impl AsRef<Path>, _: impl AsRef<[u8]>) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub(super) async fn rename(_: impl AsRef<Path>, _: impl AsRef<Path>) -> io::Result<()> {
+        Err(unsupported())
+    }
+
+    pub(super) async fn read_dir(_: impl AsRef<Path>) -> io::Result<ReadDir> {
+        Err(unsupported())
+    }
+
+    /// A directory listing, which [`read_dir`] never returns.
+    pub(super) enum ReadDir {}
+
+    impl ReadDir {
+        pub(super) async fn next_entry(&mut self) -> io::Result<Option<DirEntry>> {
+            match *self {}
+        }
+    }
+
+    /// An entry of a listing, which there never is.
+    pub(super) enum DirEntry {}
+
+    impl DirEntry {
+        pub(super) fn file_name(&self) -> OsString {
+            match *self {}
+        }
+    }
+}
 
 type PageResult = Result<(serde_json::Value, Option<u32>), EsiError>;
 
@@ -91,6 +153,17 @@ pub const DEFAULT_USER_AGENT: &str = concat!(
     env!("CARGO_PKG_REPOSITORY"),
     ")"
 );
+
+/// The header the user agent is sent in. A browser does not let a page set `User-Agent`, so the
+/// browser build sends it as `X-User-Agent`, which ESI's CORS preflight allows.
+fn user_agent_header(browser: bool) -> HeaderName {
+    if browser {
+        HeaderName::from_static("x-user-agent")
+    } else {
+        USER_AGENT
+    }
+}
+
 const DEFAULT_DATASOURCE: &str = "tranquility";
 const DEFAULT_LANGUAGE: &str = "en";
 
@@ -241,7 +314,7 @@ pub struct EsiClient {
     cache_index: Mutex<CacheIndex>,
     /// When requests may be sent again after ESI said to stop, by a spent error limit or a 429,
     /// or `None`.
-    hold_until: Mutex<Option<tokio::time::Instant>>,
+    hold_until: Mutex<Option<time::Instant>>,
     rate_limits: Mutex<RateLimits>,
 }
 
@@ -251,10 +324,11 @@ impl EsiClient {
     }
 
     pub fn new(config: EsiConfig) -> Self {
-        let http = reqwest::Client::builder()
-            .timeout(config.timeout)
-            .build()
-            .expect("failed to build HTTP client");
+        let http = reqwest::Client::builder();
+        // The browser's client has no timeout of its own, so there each request carries it.
+        #[cfg(not(target_arch = "wasm32"))]
+        let http = http.timeout(config.timeout);
+        let http = http.build().expect("failed to build HTTP client");
         let request_permits = Semaphore::new(config.max_inflight);
         Self {
             http,
@@ -276,15 +350,15 @@ impl EsiClient {
     }
 
     /// When requests may be sent again, if ESI said to stop and the time it gave has not passed.
-    fn held_until(&self) -> Option<tokio::time::Instant> {
+    fn held_until(&self) -> Option<time::Instant> {
         let until = (*self.hold_until.lock().unwrap())?;
-        (until > tokio::time::Instant::now()).then_some(until)
+        (until > time::Instant::now()).then_some(until)
     }
 
     /// Waits out a hold, if one is in force.
     async fn wait_for_hold(&self) {
         while let Some(until) = self.held_until() {
-            tokio::time::sleep_until(until).await;
+            time::sleep_until(until).await;
         }
     }
 
@@ -292,7 +366,7 @@ impl EsiClient {
     /// are whole seconds, so the wait can end up to a second after they say. `why` starts the log
     /// line, which is written once per hold rather than once per request that sees it.
     fn hold_requests(&self, seconds: u64, why: &str) {
-        let until = tokio::time::Instant::now() + Duration::from_secs(seconds + 1);
+        let until = time::Instant::now() + Duration::from_secs(seconds + 1);
         let extended = {
             let mut slot = self.hold_until.lock().unwrap();
             let extends = slot.is_none_or(|current| current < until);
@@ -323,7 +397,7 @@ impl EsiClient {
                 return;
             }
             let interval = budget.window * 2 / budget.limit.max(1);
-            let now = tokio::time::Instant::now();
+            let now = time::Instant::now();
             let turn = limits
                 .next_turn
                 .get(&group)
@@ -345,7 +419,7 @@ impl EsiClient {
         if let Some(line) = started {
             self.verbose_log(line);
         }
-        tokio::time::sleep_until(turn).await;
+        time::sleep_until(turn).await;
     }
 
     /// The gate of `route`'s rate-limit group while its budget is low, which lets one of its
@@ -404,6 +478,10 @@ impl EsiClient {
     }
 
     /// Spawns a task that passes a snapshot of the stats to `on_status` once per second.
+    ///
+    /// Native only: the browser cannot stop a task it has spawned, and this one runs until it is
+    /// stopped. A view there can read [`status`](Self::status) when it draws.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn spawn_status_monitor<F>(&self, on_status: F) -> tokio::task::JoinHandle<()>
     where
         F: Fn(&ClientStats) + Send + 'static,
@@ -661,11 +739,11 @@ impl EsiClient {
             .partition(|expiry| now < expiry + offset);
         for expiry in expired {
             seen.expired = true;
-            let _ = tokio::fs::remove_file(dir.join(cache_file_name(key, expiry))).await;
+            let _ = files::remove_file(dir.join(cache_file_name(key, expiry))).await;
             self.cache_index.lock().unwrap().remove(key, expiry);
         }
         for expiry in usable {
-            match tokio::fs::read_to_string(dir.join(cache_file_name(key, expiry))).await {
+            match files::read_to_string(dir.join(cache_file_name(key, expiry))).await {
                 Ok(content) => match serde_json::from_str(&content) {
                     Ok(value) => return Some((unwrap_cached(value), expiry + offset)),
                     Err(_) => seen.corrupt = true,
@@ -684,7 +762,7 @@ impl EsiClient {
     /// this client wrote while the listing ran is not dropped. `false` when the directory cannot
     /// be read, which is the state before the first write creates it.
     async fn list_cache(&self, dir: &Path) -> bool {
-        let Ok(mut entries) = tokio::fs::read_dir(dir).await else {
+        let Ok(mut entries) = files::read_dir(dir).await else {
             return false;
         };
         let mut found = Vec::new();
@@ -753,7 +831,7 @@ impl EsiClient {
         };
 
         // Ensure cache directory exists
-        tokio::fs::create_dir_all(cache_dir)
+        files::create_dir_all(cache_dir)
             .await
             .map_err(EsiError::Io)?;
 
@@ -767,10 +845,10 @@ impl EsiClient {
             std::process::id()
         ));
         let content = serde_json::to_string(&CachedPageRef { pages, body })?;
-        tokio::fs::write(&temp_path, content)
+        files::write(&temp_path, content)
             .await
             .map_err(EsiError::Io)?;
-        tokio::fs::rename(&temp_path, &filepath)
+        files::rename(&temp_path, &filepath)
             .await
             .map_err(EsiError::Io)?;
         self.stats.lock().unwrap().cache_writes += 1;
@@ -814,7 +892,10 @@ impl EsiClient {
         loop {
             let mut headers = HeaderMap::new();
             headers.insert(ACCEPT, HeaderValue::from_static("application/json"));
-            headers.insert(USER_AGENT, HeaderValue::from_str(&self.config.user_agent)?);
+            headers.insert(
+                user_agent_header(cfg!(target_arch = "wasm32")),
+                HeaderValue::from_str(&self.config.user_agent)?,
+            );
             if let Some(ref token) = self.config.token {
                 headers.insert(
                     AUTHORIZATION,
@@ -864,7 +945,10 @@ impl EsiClient {
             };
             drop(waiting);
             let in_flight = InFlightGuard::new(self.stats.clone());
-            let response = self.http.get(url.clone()).headers(headers).send().await;
+            let request = self.http.get(url.clone()).headers(headers);
+            #[cfg(target_arch = "wasm32")]
+            let request = request.timeout(self.config.timeout);
+            let response = request.send().await;
             let response = response.map_err(EsiError::Http)?;
 
             let status = response.status();
@@ -928,7 +1012,7 @@ impl EsiClient {
                         seconds,
                         &format!("[RATE LIMIT] ESI answered 429 on {}", url.path()),
                     ),
-                    None => tokio::time::sleep(retry::backoff_delay(rate_limited)).await,
+                    None => time::sleep(retry::backoff_delay(rate_limited)).await,
                 }
                 rate_limited += 1;
                 continue;
@@ -966,7 +1050,7 @@ impl EsiClient {
                 drop(in_flight);
                 drop(permit);
                 let delay = retry::backoff_delay(attempt);
-                tokio::time::sleep(delay).await;
+                time::sleep(delay).await;
                 attempt += 1;
                 continue;
             }
@@ -992,7 +1076,7 @@ impl EsiClient {
 struct RateLimits {
     route_groups: HashMap<String, String>,
     budgets: HashMap<String, GroupBudget>,
-    next_turn: HashMap<String, tokio::time::Instant>,
+    next_turn: HashMap<String, time::Instant>,
     /// The groups that have been paced, so pacing is logged once per client and group even when
     /// the budget goes back and forth across the line.
     pacing: std::collections::HashSet<String>,
@@ -1815,6 +1899,13 @@ mod tests {
         let head = head.await.unwrap();
         let expected = format!("user-agent: {}", DEFAULT_USER_AGENT.to_ascii_lowercase());
         assert!(head.contains(&expected), "{head}");
+    }
+
+    #[test]
+    fn the_browser_sends_the_user_agent_as_x_user_agent() {
+        assert_eq!(user_agent_header(false), USER_AGENT);
+        assert_eq!(user_agent_header(false).as_str(), "user-agent");
+        assert_eq!(user_agent_header(true).as_str(), "x-user-agent");
     }
 
     #[test]

@@ -1,8 +1,8 @@
+use crate::rt::{JoinSet, MaybeSend, TaskId};
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
-use tokio::task::JoinSet;
 
 /// The `--tasks` budget: how many fetch and pricing tasks run at once. Not the ESI client's cap
 /// on requests in flight, which `--max-inflight` sets.
@@ -26,11 +26,11 @@ impl TaskPool {
     /// Waits for a free slot, then spawns `work` on `set`, and returns the task's ID, which a
     /// failed join names. The task holds the slot until `work` finishes, whether or not `work`
     /// keeps the [`Slot`] it is given.
-    pub(crate) async fn spawn<T, F, Fut>(&self, set: &mut JoinSet<T>, work: F) -> tokio::task::Id
+    pub(crate) async fn spawn<T, F, Fut>(&self, set: &mut JoinSet<T>, work: F) -> TaskId
     where
-        T: Send + 'static,
+        T: MaybeSend + 'static,
         F: FnOnce(Slot) -> Fut,
-        Fut: Future<Output = T> + Send + 'static,
+        Fut: Future<Output = T> + MaybeSend + 'static,
     {
         let permit = self
             .slots
@@ -70,10 +70,10 @@ impl Slot {
     /// for a slot, so a parent can always make progress.
     pub(crate) async fn run_children<I, O, F, Fut>(&self, inputs: Vec<I>, run: F) -> Vec<O>
     where
-        I: Send + 'static,
-        O: Send + 'static,
-        F: Fn(Slot, I) -> Fut + Clone + Send + 'static,
-        Fut: Future<Output = O> + Send + 'static,
+        I: MaybeSend + 'static,
+        O: MaybeSend + 'static,
+        F: Fn(Slot, I) -> Fut + Clone + MaybeSend + 'static,
+        Fut: Future<Output = O> + MaybeSend + 'static,
     {
         let count = inputs.len();
         let mut outputs: Vec<Option<O>> = std::iter::repeat_with(|| None).take(count).collect();

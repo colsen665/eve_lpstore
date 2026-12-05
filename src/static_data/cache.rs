@@ -90,6 +90,7 @@ impl StaticData {
 
     /// Download the archive, replace the four files under `data` with what it holds, and read
     /// them back.
+    #[cfg(not(target_arch = "wasm32"))]
     pub async fn download(data: &Path) -> Result<Self, StaticDataError> {
         Self::download_and_cache(data).await?;
         let files = Self::files(data);
@@ -252,6 +253,7 @@ impl StaticData {
 }
 
 /// Writes `value` to `path` as indented JSON.
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) async fn write_json<T: Serialize>(
     path: &Path,
     value: &T,
