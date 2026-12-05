@@ -1,5 +1,11 @@
 # Agent instructions
 
+## Documents
+
+Orchestration profile: ORCHESTRATION.md (multi-task runs with agents).
+
+A new or changed plan task meets the task specification in ORCHESTRATION.md (fields T1–T9).
+
 ## Open questions
 
 When work has an unresolved question, present it as a dialog of options rather than choosing
