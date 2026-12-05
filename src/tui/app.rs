@@ -4,12 +4,12 @@
 
 use super::filter_summary;
 use super::form::{FilterForm, FormKind};
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use eve_lpstore::exclusions::Excluded;
-use eve_lpstore::export::ExportRequest;
-use eve_lpstore::report::{Arrangement, Event, Group, LpStoreOptions, Report};
-use eve_lpstore::static_data::AgentFilter;
-use eve_lpstore::{OfferResult, StaticData};
+use super::keys::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crate::exclusions::Excluded;
+use crate::export::ExportRequest;
+use crate::report::{Arrangement, Event, Group, LpStoreOptions, Report};
+use crate::static_data::AgentFilter;
+use crate::{OfferResult, StaticData};
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -1242,12 +1242,12 @@ fn is_ctrl_c(key: &KeyEvent) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::{Field, GroupSort, Store};
     use crate::tui::test_support::{
         dialog, forge_run, open_prompt, open_prompt_mut, press, search_prompt,
     };
+    use crate::{OfferError, PricingError};
     use crossterm::event::KeyEventState;
-    use eve_lpstore::report::{Field, GroupSort, Store};
-    use eve_lpstore::{OfferError, PricingError};
     use std::sync::Arc;
 
     fn ctrl(c: char) -> KeyEvent {
@@ -1554,7 +1554,7 @@ mod tests {
         assert_eq!(open_prompt(&app).path, "lpstores-the-forge.csv");
         assert_eq!(
             app.export_request().map(|request| request.format),
-            Some(eve_lpstore::export::ExportFormat::Csv)
+            Some(crate::export::ExportFormat::Csv)
         );
     }
 
@@ -2233,7 +2233,7 @@ mod tests {
         app.on_key(char_key('S'));
         app.on_key(char_key('F'));
         let next = Arrangement {
-            filter: eve_lpstore::report::OfferFilter {
+            filter: crate::report::OfferFilter {
                 max_spread: Some(5.0),
                 ..Default::default()
             },

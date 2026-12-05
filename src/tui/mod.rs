@@ -3,21 +3,22 @@
 
 mod app;
 mod form;
+mod keys;
 mod qr;
 #[cfg(test)]
 mod test_support;
 mod ui;
 
+use crate::StaticData;
+use crate::esi::EsiClient;
+use crate::exclusions;
+use crate::export;
 use crate::output;
+use crate::paths::Paths;
+use crate::report::{self, Field, LpStoreOptions, OptionError, Report, Resolved, RunEvent};
+use crate::saved_filters;
 use app::{Action, App, Direction, LogLine, RunInfo};
 use crossterm::event::{self, Event as TermEvent};
-use eve_lpstore::StaticData;
-use eve_lpstore::esi::EsiClient;
-use eve_lpstore::exclusions;
-use eve_lpstore::export;
-use eve_lpstore::paths::Paths;
-use eve_lpstore::report::{self, Field, LpStoreOptions, OptionError, Report, Resolved, RunEvent};
-use eve_lpstore::saved_filters;
 use ratatui::DefaultTerminal;
 use std::io;
 use std::path::Path;
@@ -55,7 +56,7 @@ struct Session {
 impl Session {
     /// The status of the run in progress, or zeros before the first one. The footer reads this
     /// every frame, including when nothing has been started.
-    fn stats(&self) -> eve_lpstore::esi::ClientStats {
+    fn stats(&self) -> crate::esi::ClientStats {
         match &self.current {
             Some(run) => run.client.status(),
             None => Default::default(),
@@ -676,13 +677,13 @@ fn filter_summary(options: &LpStoreOptions) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::report::Arrangement;
+    use crate::static_data::AgentFilter;
     use crate::tui::app::{Overlay, Stage};
     use crate::tui::test_support::{
         forge_run, open_prompt, open_prompt_mut, press, priced_offer, results_app,
     };
     use crossterm::event::KeyCode;
-    use eve_lpstore::report::Arrangement;
-    use eve_lpstore::static_data::AgentFilter;
     use std::path::PathBuf;
 
     /// An app on the results view with the export prompt open and `path` typed into it.
@@ -808,12 +809,12 @@ mod tests {
 
     #[test]
     fn an_agent_region_only_moves_when_both_sides_name_one() {
-        let in_forge = eve_lpstore::report::NamedValue {
+        let in_forge = crate::report::NamedValue {
             value: "The Forge".to_string(),
             id: 10000002,
             label: "The Forge (10000002)".to_string(),
         };
-        let in_domain = eve_lpstore::report::NamedValue {
+        let in_domain = crate::report::NamedValue {
             value: "Domain".to_string(),
             id: 10000043,
             label: "Domain (10000043)".to_string(),
@@ -1244,7 +1245,7 @@ mod tests {
 
     #[test]
     fn a_system_outside_the_priced_region_is_reported_on_its_own_field() {
-        let system = eve_lpstore::report::SystemSummary {
+        let system = crate::report::SystemSummary {
             value: "Jita".to_string(),
             system_id: 30000142,
             stations: 1,
@@ -1273,7 +1274,7 @@ mod tests {
 
     #[test]
     fn a_system_inside_the_region_and_no_system_both_pass() {
-        let system = eve_lpstore::report::SystemSummary {
+        let system = crate::report::SystemSummary {
             value: "Jita".to_string(),
             system_id: 30000142,
             stations: 1,
@@ -1296,7 +1297,7 @@ mod tests {
     fn an_unknown_system_region_is_not_reported_as_a_mismatch() {
         // A cache from an older build has no mapping, and stopping the run for that would blame the
         // user for a file they did not choose.
-        let system = eve_lpstore::report::SystemSummary {
+        let system = crate::report::SystemSummary {
             value: "Jita".to_string(),
             system_id: 30000142,
             stations: 1,
@@ -1327,7 +1328,7 @@ mod tests {
         let stations: std::collections::HashSet<i64> = [60003760].into_iter().collect();
         let mut resolved = Resolved {
             region_id: 10000043,
-            system: Some(eve_lpstore::report::SystemSummary {
+            system: Some(crate::report::SystemSummary {
                 value: "Jita".to_string(),
                 system_id: 30000142,
                 stations: 1,
@@ -1372,7 +1373,7 @@ mod tests {
         app.form.set_value(Field::System, "Jita");
         let mut options = app.form.to_options(&app.applied);
         let mut resolved = Resolved {
-            system: Some(eve_lpstore::report::SystemSummary {
+            system: Some(crate::report::SystemSummary {
                 value: "Jita".to_string(),
                 system_id: 30000142,
                 stations: 1,
@@ -1407,7 +1408,7 @@ mod tests {
         let mut options = app.form.to_options(&app.applied);
         let mut resolved = Resolved {
             region_id: 10000043,
-            system: Some(eve_lpstore::report::SystemSummary {
+            system: Some(crate::report::SystemSummary {
                 value: "Jita".to_string(),
                 system_id: 30000142,
                 stations: 1,
@@ -1463,17 +1464,17 @@ mod tests {
     #[test]
     fn each_pair_reads_its_own_region_and_system() {
         let resolved = Resolved {
-            system: Some(eve_lpstore::report::SystemSummary {
+            system: Some(crate::report::SystemSummary {
                 value: "Jita".to_string(),
                 system_id: 30000142,
                 stations: 1,
             }),
-            agent_region: Some(eve_lpstore::report::NamedValue {
+            agent_region: Some(crate::report::NamedValue {
                 value: "Black Rise".to_string(),
                 id: 10000069,
                 label: "Black Rise (10000069)".to_string(),
             }),
-            agent_system: Some(eve_lpstore::report::NamedValue {
+            agent_system: Some(crate::report::NamedValue {
                 value: "4-3L53".to_string(),
                 id: 30002812,
                 label: "4-3L53".to_string(),

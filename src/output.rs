@@ -1,9 +1,9 @@
-use eve_lpstore::StaticData;
-use eve_lpstore::esi::ClientStats;
-use eve_lpstore::format::{format_isk, format_number, format_optional, group_digits};
-use eve_lpstore::report::budget::Stop;
-use eve_lpstore::report::{Event, Group, Report, Resolved};
-use eve_lpstore::static_data::AgentFilter;
+use crate::StaticData;
+use crate::esi::ClientStats;
+use crate::format::{format_isk, format_number, format_optional, group_digits};
+use crate::report::budget::Stop;
+use crate::report::{Event, Group, Report, Resolved};
+use crate::static_data::AgentFilter;
 use std::fmt::Write;
 
 /// The text for one event, and whether it is an error.
@@ -319,10 +319,10 @@ fn stop_text(stopped: Stop) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eve_lpstore::OfferResult;
-    use eve_lpstore::esi::Budget;
-    use eve_lpstore::expenses::BookOrder;
-    use eve_lpstore::report::{LpStoreOptions, Store};
+    use crate::OfferResult;
+    use crate::esi::Budget;
+    use crate::expenses::BookOrder;
+    use crate::report::{LpStoreOptions, Store};
     use std::sync::Arc;
 
     /// An offer of one unit for 100 LP and no ISK, with this ISK per LP and spread, whose reward

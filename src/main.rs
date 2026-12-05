@@ -1,10 +1,8 @@
-mod output;
-mod tui;
-
 use eve_lpstore::esi::ClientStats;
 use eve_lpstore::report::{self, Field, LpStoreOptions, OptionError};
 use eve_lpstore::static_data::StaticDataError;
 use eve_lpstore::{EsiClient, Paths, StaticData};
+use eve_lpstore::{output, tui};
 use std::io::IsTerminal;
 use std::path::Path;
 use std::sync::Arc;

@@ -1,14 +1,12 @@
-//! Values the tests of the view's modules build on, kept in one place. The library's fixtures are
-//! not reachable from here, because the view is part of the binary and the library is compiled
-//! without `cfg(test)` for it.
+//! Values the tests of the view's modules build on, kept in one place.
 
 use super::app::{App, ExportPrompt, Overlay, RunInfo, SearchPrompt, StaticDataDialog};
+use crate::OfferResult;
+use crate::esi::loyalty::LoyaltyOffer;
+use crate::expenses::ExpenseBreakdown;
+use crate::report::{Arrangement, LpStoreOptions, Report, Store};
+use crate::static_data::AgentFilter;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use eve_lpstore::OfferResult;
-use eve_lpstore::esi::loyalty::LoyaltyOffer;
-use eve_lpstore::expenses::ExpenseBreakdown;
-use eve_lpstore::report::{Arrangement, LpStoreOptions, Report, Store};
-use eve_lpstore::static_data::AgentFilter;
 use std::sync::Arc;
 
 /// A key press with no modifiers.

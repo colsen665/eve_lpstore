@@ -3,7 +3,7 @@
 //! turns it into `LpStoreOptions`. Whether the values name real things is decided later, by
 //! `resolve` or `parse`.
 
-use eve_lpstore::report::{DEFAULT_DEPTH, DEFAULT_LP_BUDGET, Field, LpStoreOptions, OptionError};
+use crate::report::{DEFAULT_DEPTH, DEFAULT_LP_BUDGET, Field, LpStoreOptions, OptionError};
 
 /// Which of the two forms a [`FilterForm`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

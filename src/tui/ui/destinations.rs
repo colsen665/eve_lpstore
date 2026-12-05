@@ -45,7 +45,7 @@ fn destination_rows(app: &App, sdata: &StaticData, width: usize) -> Vec<String> 
 pub(super) fn system_lines(
     system_id: i32,
     name: &str,
-    spread: &eve_lpstore::static_data::DestinationSpread,
+    spread: &crate::static_data::DestinationSpread,
     name_of: &dyn Fn(i32) -> Option<String>,
 ) -> Vec<String> {
     let bands = spread
@@ -183,7 +183,7 @@ pub(super) fn more_systems_row(hidden: usize) -> String {
 pub(super) fn summary_text(
     name: &str,
     true_sec: f64,
-    spread: &eve_lpstore::static_data::DestinationSpread,
+    spread: &crate::static_data::DestinationSpread,
 ) -> String {
     let (bands, hops) = distribution_parts(spread);
     format!("  {name} ({true_sec:.2}) {bands}  {hops}")
@@ -191,12 +191,12 @@ pub(super) fn summary_text(
 
 /// A separate burner marginal, shown only when a matching level-4 Basic Security agent is at the
 /// system. Its indented label keeps it visually apart from the regular-mission distribution above.
-pub(super) fn burner_summary_text(spread: &eve_lpstore::static_data::DestinationSpread) -> String {
+pub(super) fn burner_summary_text(spread: &crate::static_data::DestinationSpread) -> String {
     let (bands, hops) = distribution_parts(spread);
     format!("    Burners: {bands}  {hops}")
 }
 
-fn distribution_parts(spread: &eve_lpstore::static_data::DestinationSpread) -> (String, String) {
+fn distribution_parts(spread: &crate::static_data::DestinationSpread) -> (String, String) {
     let bands = spread
         .bands
         .iter()

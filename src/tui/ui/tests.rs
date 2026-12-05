@@ -1,7 +1,7 @@
 use super::*;
+use crate::report::{Arrangement, Field, LpStoreOptions, OptionError};
 use crate::tui::form::{FilterForm, FormKind};
 use crate::tui::test_support::{forge_run, press, priced_offer, report_of, results_app};
-use eve_lpstore::report::{Arrangement, Field, LpStoreOptions, OptionError};
 use ratatui::style::Modifier;
 
 #[test]
@@ -414,11 +414,11 @@ fn a_long_offers_title_drops_the_panes_name_to_keep_the_stale_mark() {
     let store = |corp_id: i32, offers: Vec<OfferResult>| {
         let offer_ids = offers.iter().map(|result| result.offer.offer_id).collect();
         let results = offers.into_iter().map(std::sync::Arc::new).collect();
-        eve_lpstore::report::Store::new(vec![corp_id], offer_ids, results)
+        crate::report::Store::new(vec![corp_id], offer_ids, results)
     };
     let mut app = App::new(LpStoreOptions::default());
     app.begin_run(forge_run(2), "none".to_string(), Arrangement::depth(1));
-    app.finish(eve_lpstore::report::Report::new(
+    app.finish(crate::report::Report::new(
         &[1, 2],
         vec![
             store(1, vec![one_priced_offer().remove(0), failing(2)]),
@@ -751,7 +751,7 @@ fn the_cache_minutes_field_explains_the_blank_default_and_zero() {
 fn the_pane_words_a_collapsed_band_group() {
     // Sazdih from Bayuka: every route starts in the lowest system, so the route bands
     // collapse to one row while the destination lines still name Moh's own 0.5.
-    let spread = eve_lpstore::static_data::DestinationSpread {
+    let spread = crate::static_data::DestinationSpread {
         constellation_id: 20000006,
         systems: 6,
         bands: vec![(4, 1.0)],
@@ -796,7 +796,7 @@ fn the_pane_words_a_collapsed_band_group() {
 
 #[test]
 fn the_pane_splits_bands_when_the_routes_allow_it() {
-    let spread = eve_lpstore::static_data::DestinationSpread {
+    let spread = crate::static_data::DestinationSpread {
         constellation_id: 100,
         systems: 4,
         bands: vec![(5, 0.75), (6, 0.25)],
@@ -815,7 +815,7 @@ fn the_pane_splits_bands_when_the_routes_allow_it() {
 
 #[test]
 fn an_unknown_destination_id_still_gets_a_line() {
-    let spread = eve_lpstore::static_data::DestinationSpread {
+    let spread = crate::static_data::DestinationSpread {
         constellation_id: 1,
         systems: 2,
         bands: vec![(4, 1.0)],
@@ -828,8 +828,8 @@ fn an_unknown_destination_id_still_gets_a_line() {
 }
 
 /// A spread with the numbers of the asked-for example, so the wording is pinned against it.
-fn two_band_spread() -> eve_lpstore::static_data::DestinationSpread {
-    eve_lpstore::static_data::DestinationSpread {
+fn two_band_spread() -> crate::static_data::DestinationSpread {
+    crate::static_data::DestinationSpread {
         constellation_id: 20000300,
         systems: 2,
         bands: vec![(1, 0.5), (2, 0.5)],
@@ -1114,10 +1114,7 @@ fn rerun_app(done: usize, total: usize) -> App {
         "--security 0.4..0.5".to_string(),
         Arrangement::depth(10),
     );
-    app.on_event(
-        &eve_lpstore::report::Event::FetchProgress { done, total },
-        None,
-    );
+    app.on_event(&crate::report::Event::FetchProgress { done, total }, None);
     app
 }
 
@@ -1143,7 +1140,7 @@ fn the_first_run_keeps_its_bars_inline() {
     let mut app = App::new(LpStoreOptions::default());
     app.begin_run(forge_run(3), "none".to_string(), Arrangement::depth(10));
     app.on_event(
-        &eve_lpstore::report::Event::FetchProgress { done: 1, total: 3 },
+        &crate::report::Event::FetchProgress { done: 1, total: 3 },
         None,
     );
     let text = view_text(&app, 120, 40);
