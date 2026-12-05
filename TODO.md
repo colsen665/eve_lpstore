@@ -1716,7 +1716,7 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
 | W4.3 | Saved files in the browser | W4.2 | sonnet/medium | no | decision: none; done 94e85ec |
 | W4.4 | The view checked in a browser | W2.2, W3.2, W4.3 | n/a | no | user: open the built page, run a fetch, and check the box drawing, the QR code, every key in the help, a reload served from the cache, and an export download; decision: none; done (user, 2026-12-05) |
 | W5.1 | Pages build and deploy workflow | W2.2, W4.2 | sonnet/medium | no | security; needs: GitHub Pages enabled for the repository; decision: taken (a release tag); done 5746a42 |
-| W5.2 | README demo link | W5.1, W4.4 | sonnet/medium | no | exit; decision: none |
+| W5.2 | README demo link | W5.1, W4.4 | sonnet/medium | no | exit; decision: none; done (link written, not yet live) |
 
 The full-screen view built for `wasm32-unknown-unknown` with Ratzilla, hosted on GitHub Pages,
 and linked as **demo** in the README's first paragraph. GitHub strips `<iframe>` and `<script>`
@@ -1881,8 +1881,13 @@ Security review of W5.1 (Fable, high, 2026-12-05). Findings and what was done:
    no HTML injection path from the data was found; the page shares the owner's `github.io`
    origin, with namespaced keys; GitHub Pages cannot set a Content-Security-Policy header.
 
-- [ ] **W5.2** The README's first paragraph links the Pages URL as **demo**, and says the first
+- [x] **W5.2** The README's first paragraph links the Pages URL as **demo**, and says the first
       visit fetches about 2,200 ESI responses. Tests: the link opens the deployed page.
+      Observed: the link is `https://colsen665.github.io/eve_lpstore/`, with the trailing slash the
+      page needs to find `data/`. 2,200 rounds the cold Forge run above: 2,054 market-order
+      endpoints and 125 LP stores.
+- [ ] **W5.2** Check that the README's demo link opens the deployed page after the first `v*`
+      tag deploys.
 
 ## Done
 

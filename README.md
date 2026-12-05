@@ -1,7 +1,9 @@
 # eve_lpstore
 
 Ranks EVE Online loyalty point (LP) store offers by ISK per LP, from live market data, in a
-full-screen terminal view or as a text report.
+full-screen terminal view or as a text report. The same view runs in the browser as a
+[**demo**](https://colsen665.github.io/eve_lpstore/). Its first run on The Forge fetches about
+2,200 ESI responses, which the browser keeps for later visits.
 
 Started out as a quick console prototype. Then I added a vibe coded UI. ESI layer is done by Claude as well.
 
