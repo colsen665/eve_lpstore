@@ -30,7 +30,7 @@ jobs:
     name: Build the site
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The whole history, so a tag can be checked against master.
@@ -39,12 +39,13 @@ jobs:
       - name: The tag is on master
         if: github.ref_type == 'tag'
         run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable, 2026-12-05
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
       # Also keeps ~/.cargo/bin, so trunk is installed once per cache. Not for a tag, whose build is
       # deployed: a cache can be written by any job on master, and could hold a replaced trunk.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: github.ref_type != 'tag'
       - name: Install trunk
         run: |
@@ -80,7 +81,7 @@ jobs:
       # copy-dir also copies web/data/.gitignore, and trunk leaves its lock file in dist; the site
       # needs neither.
       - run: rm -f web/dist/data/.gitignore web/dist/.trunk-lock
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: web/dist
 
@@ -102,4 +103,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

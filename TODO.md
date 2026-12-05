@@ -1860,8 +1860,11 @@ Checked on 2026-12-05, before any code:
       `master` branch rule (from memory, not checked: the automatic environment allows only the
       default branch, which rejects a tag deploy); recommended, a tag ruleset on `v*` that only
       the owner can create, which also protects `release.yml`.
-- [ ] Pin the actions in `ci.yml`, `release.yml` and `pages.yml` by commit SHA, and add
+- [x] Pin the actions in `ci.yml`, `release.yml` and `pages.yml` by commit SHA, and add
       Dependabot for `github-actions` to keep the pins current (W5.1 review, finding 4).
+      Observed: seven actions pinned to the commits their release tags named on 2026-12-05, the
+      version in a comment; `dtolnay/rust-toolchain` to its `stable` branch head with
+      `toolchain: stable` given; `.github/dependabot.yml` checks weekly.
 
 Security review of W5.1 (Fable, high, 2026-12-05). Findings and what was done:
 
