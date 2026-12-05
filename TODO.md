@@ -1777,7 +1777,9 @@ Checked on 2026-12-05, before any code:
       (`.github/workflows/ci.yml`), so the browser build cannot break unseen. Tests: the job runs
       on a branch push.
       Observed: the workflow parses and the `wasm` job's two commands pass locally.
-- [ ] **W1.2** Check that the `wasm` job runs and passes on the first branch push.
+- [x] **W1.2** Check that the `wasm` job runs and passes on the first branch push.
+      Observed: CI run 47578334368 on `master` at 89fb74a, 2026-12-05: "Library and page for
+      wasm32" passed, with the other four jobs.
 
 #### Phase 2: Static data shipped with the page
 
@@ -1854,7 +1856,11 @@ Checked on 2026-12-05, before any code:
       also deploys. A local rehearsal of the build steps gave asset paths under `/eve_lpstore/`
       and the four files in `dist/data/`; trunk ran `--offline` with `wasm-bindgen` 0.2.129 and
       `wasm-opt` 131 from `PATH`, and downloaded nothing.
-- [ ] **W5.1** Check that the workflow builds without deploying on the first branch push.
+- [x] **W5.1** Check that the workflow builds without deploying on the first branch push.
+      Observed: Pages run 47578334441 on `master` at 89fb74a, 2026-12-05: the build passed in
+      11 min 18 s from an empty cache, the binaryen checksum matched, trunk built offline, the
+      `github-pages` artifact is 2,428,384 bytes, and the deploy job was skipped. Pages is not
+      enabled for the repository yet, and it has no environments or rulesets.
 - [ ] **W5.1** User, on GitHub, before the first `v*` tag: Settings → Pages → Source "GitHub
       Actions"; Settings → Environments → `github-pages` → a Tag rule `v*` in place of the
       `master` branch rule (from memory, not checked: the automatic environment allows only the
