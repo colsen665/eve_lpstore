@@ -1861,11 +1861,17 @@ Checked on 2026-12-05, before any code:
       11 min 18 s from an empty cache, the binaryen checksum matched, trunk built offline, the
       `github-pages` artifact is 2,428,384 bytes, and the deploy job was skipped. Pages is not
       enabled for the repository yet, and it has no environments or rulesets.
-- [ ] **W5.1** User, on GitHub, before the first `v*` tag: Settings → Pages → Source "GitHub
+- [x] **W5.1** User, on GitHub, before the first `v*` tag: Settings → Pages → Source "GitHub
       Actions"; Settings → Environments → `github-pages` → a Tag rule `v*` in place of the
       `master` branch rule (from memory, not checked: the automatic environment allows only the
       default branch, which rejects a tag deploy); recommended, a tag ruleset on `v*` that only
       the owner can create, which also protects `release.yml`.
+      Observed 2026-12-05, set with `gh api`: Pages had been enabled as "Deploy from a branch"
+      (`master`, `/`; one legacy build ran at 22:47 UTC) and is now `build_type: workflow`, and the
+      site answers 404 until the first tag deploys; the `github-pages` environment allows only
+      the tag rule `v*` (its automatic `master` branch rule removed); ruleset "Release tags"
+      (id 28837591) restricts creating, updating and deleting `refs/tags/v*` to repository
+      admins.
 - [x] Pin the actions in `ci.yml`, `release.yml` and `pages.yml` by commit SHA, and add
       Dependabot for `github-actions` to keep the pins current (W5.1 review, finding 4).
       Observed: seven actions pinned to the commits their release tags named on 2026-12-05, the
