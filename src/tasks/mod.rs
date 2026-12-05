@@ -116,7 +116,8 @@ impl Slot {
     }
 }
 
-#[cfg(test)]
+// Run on tokio's runtime and timers, which the browser build does not have.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};

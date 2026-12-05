@@ -5,8 +5,12 @@ pub mod markets;
 pub mod retry;
 pub mod universe;
 
+#[cfg(any(target_arch = "wasm32", test))]
+mod browser_store;
 mod cache;
 
+#[cfg(target_arch = "wasm32")]
+pub use browser_store::CacheApiStore;
 #[cfg(not(target_arch = "wasm32"))]
 pub use cache::FileStore;
 pub use cache::{MemoryStore, ResponseStore, SharedStore, StoreFuture};
@@ -860,7 +864,8 @@ fn with_page(url: &url::Url, page: u32) -> url::Url {
     paged
 }
 
-#[cfg(test)]
+// Run on tokio's runtime with local servers, which the browser build has neither of.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 

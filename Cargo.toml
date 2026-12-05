@@ -37,3 +37,11 @@ getrandom = { version = "0.2", features = ["js"] }
 wasm-bindgen-futures = "0.4"
 gloo-timers = { version = "0.3", features = ["futures"] }
 web-time = "1"
+# The Cache API, where the page keeps ESI responses between visits (src/esi/browser_store.rs).
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Cache", "CacheStorage", "Request", "Response"] }
+
+# The store-agnostic cache tests, run against the Cache API in a browser.
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+wasm-bindgen-test = "0.3"

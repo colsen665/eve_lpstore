@@ -129,13 +129,25 @@ cargo fmt --check
 
 CI runs these on Linux, Windows, and macOS for every push and pull request.
 
-The library also builds for the browser, without the terminal view, the response cache, or the
+The library also builds for the browser, without the terminal view, the file cache, or the
 static data download:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo build --lib --target wasm32-unknown-unknown
 ```
+
+In the browser the response cache is the Cache API (`CacheApiStore`). Its tests need a browser
+and a WebDriver for it (`geckodriver` or `chromedriver`), and `wasm-bindgen-test-runner` from
+`wasm-bindgen-cli` at the `wasm-bindgen` version in `Cargo.lock`:
+
+```sh
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+  cargo test --lib --target wasm32-unknown-unknown
+```
+
+The runner starts the browser headless; `NO_HEADLESS=1` serves the tests on a local page to open
+by hand instead.
 
 The browser build reads the static data from four JSON files instead of the data directory. To
 produce them, run `cargo run --example extract_static_data -- <out-dir>`. It downloads the static

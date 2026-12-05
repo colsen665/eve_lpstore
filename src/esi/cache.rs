@@ -506,7 +506,43 @@ fn unwrap_cached(value: serde_json::Value) -> (serde_json::Value, Option<u32>) {
     }
 }
 
+/// Runs each of the store-agnostic tests in [`expiry_tests`] as a test of its own, marked with the
+/// target's test attribute, with a store the async `$make` returns for the test's name, and what
+/// has to live as long as the test. Expanded two modules below this one.
 #[cfg(test)]
+macro_rules! run_expiry_tests {
+    ($test:meta, $make:path: $($name:ident),* $(,)?) => {
+        $(
+            #[$test]
+            async fn $name() {
+                let (store, _keep) = $make(stringify!($name)).await;
+                super::super::expiry_tests::$name(store).await;
+            }
+        )*
+    };
+}
+
+/// The shared tests, by name, for each store's list.
+#[cfg(test)]
+macro_rules! every_expiry_test {
+    ($test:meta, $make:path) => {
+        run_expiry_tests!(
+            $test, $make:
+            an_entry_answers_until_its_expiry,
+            an_expired_entry_is_a_miss_and_is_removed,
+            the_newest_entry_answers_and_expired_ones_are_removed,
+            the_expiry_offset_keeps_an_entry_past_its_expiry,
+            an_entry_is_used_until_its_expires_header_then_refetched,
+            the_clients_own_write_is_found_without_a_listing,
+            an_entry_another_writer_adds_is_found_on_the_next_miss,
+            an_entry_removed_by_another_writer_is_a_miss,
+            a_corrupt_entry_is_passed_over_for_an_older_one,
+        );
+    };
+}
+
+// The file store and tokio's test runtime, which the browser build has neither of.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 
@@ -801,38 +837,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Runs each of the store-agnostic tests in [`super::expiry_tests`] as a test of its own, with
-    /// a store `$make` returns for the test's name, and what has to live as long as the test.
-    macro_rules! run_expiry_tests {
-        ($make:path: $($name:ident),* $(,)?) => {
-            $(
-                #[tokio::test]
-                async fn $name() {
-                    let (store, _keep) = $make(stringify!($name));
-                    super::super::expiry_tests::$name(store).await;
-                }
-            )*
-        };
-    }
-
-    /// The shared tests, by name, for each store's list.
-    macro_rules! every_expiry_test {
-        ($make:path) => {
-            run_expiry_tests!(
-                $make:
-                an_entry_answers_until_its_expiry,
-                an_expired_entry_is_a_miss_and_is_removed,
-                the_newest_entry_answers_and_expired_ones_are_removed,
-                the_expiry_offset_keeps_an_entry_past_its_expiry,
-                an_entry_is_used_until_its_expires_header_then_refetched,
-                the_clients_own_write_is_found_without_a_listing,
-                an_entry_another_writer_adds_is_found_on_the_next_miss,
-                an_entry_removed_by_another_writer_is_a_miss,
-                a_corrupt_entry_is_passed_over_for_an_older_one,
-            );
-        };
-    }
-
     /// A directory that is removed when the test ends, whether it passed or not.
     struct RemovedOnDrop(std::path::PathBuf);
 
@@ -842,21 +846,21 @@ mod tests {
         }
     }
 
-    fn file_store(name: &str) -> (SharedStore, RemovedOnDrop) {
+    async fn file_store(name: &str) -> (SharedStore, RemovedOnDrop) {
         let dir = scratch_dir(&format!("store_{name}"));
         (Arc::new(FileStore::new(&dir)), RemovedOnDrop(dir))
     }
 
-    fn memory_store(_: &str) -> (SharedStore, ()) {
+    async fn memory_store(_: &str) -> (SharedStore, ()) {
         (Arc::new(MemoryStore::default()), ())
     }
 
     mod through_the_file_store {
-        every_expiry_test!(super::file_store);
+        every_expiry_test!(tokio::test, super::file_store);
     }
 
     mod through_the_memory_store {
-        every_expiry_test!(super::memory_store);
+        every_expiry_test!(tokio::test, super::memory_store);
     }
 
     #[tokio::test]
@@ -878,6 +882,36 @@ mod tests {
             [("a_b".to_string(), 1700000000)]
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The store-agnostic tests in a browser, through the Cache API and the memory store. They need a
+/// browser to run in (see the README's "Develop").
+#[cfg(all(test, target_arch = "wasm32"))]
+mod browser_tests {
+    use super::*;
+    use crate::esi::CacheApiStore;
+
+    wasm_bindgen_test::wasm_bindgen_test_configure!(run_in_browser);
+
+    /// A cache of its own for each test, emptied first, since the browser keeps it from an earlier
+    /// run in the same profile.
+    async fn cache_api_store(name: &str) -> (SharedStore, ()) {
+        let name = format!("eve_lpstore_test_{name}");
+        CacheApiStore::delete(&name).await.unwrap();
+        (Arc::new(CacheApiStore::open(&name).await.unwrap()), ())
+    }
+
+    async fn memory_store(_: &str) -> (SharedStore, ()) {
+        (Arc::new(MemoryStore::default()), ())
+    }
+
+    mod through_the_cache_api_store {
+        every_expiry_test!(wasm_bindgen_test::wasm_bindgen_test, super::cache_api_store);
+    }
+
+    mod through_the_memory_store {
+        every_expiry_test!(wasm_bindgen_test::wasm_bindgen_test, super::memory_store);
     }
 }
 

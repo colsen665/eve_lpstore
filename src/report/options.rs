@@ -1,5 +1,5 @@
 use super::{Arrangement, DEFAULT_LP_BUDGET, Event, GroupSort, OfferFilter, RunEvent};
-use crate::esi::EsiClient;
+use crate::esi::{EsiClient, EsiClientBuilder, SharedStore};
 use crate::static_data::{AgentFilter, SecurityFilter, StaticData};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -767,8 +767,26 @@ impl Resolved {
         run_id: u64,
         events: UnboundedSender<RunEvent>,
     ) -> EsiClient {
-        EsiClient::builder()
+        self.client_builder(run_id, events)
             .cache_dir(cache_dir.to_path_buf())
+            .build()
+    }
+
+    /// [`client`](Self::client) keeping responses in `store` rather than a directory, which is how
+    /// the browser build runs: it has no file system, and its store is opened asynchronously
+    /// before the run, so it is passed in rather than held by the options.
+    pub fn client_with_store(
+        &self,
+        store: SharedStore,
+        run_id: u64,
+        events: UnboundedSender<RunEvent>,
+    ) -> EsiClient {
+        self.client_builder(run_id, events).store(store).build()
+    }
+
+    /// Everything a run's client is built with except where it keeps responses.
+    fn client_builder(&self, run_id: u64, events: UnboundedSender<RunEvent>) -> EsiClientBuilder {
+        EsiClient::builder()
             .expire(self.expire)
             .verbose(self.verbose)
             .cache_expiry_offset(self.cache_offset)
@@ -779,7 +797,6 @@ impl Resolved {
                     event: Event::Log(message),
                 });
             })
-            .build()
     }
 }
 
