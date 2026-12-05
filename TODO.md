@@ -1709,10 +1709,10 @@ columns, search, and per-offer exclusions, in six phases. Decisions taken before
 | W1.2 | CI builds the library for `wasm32` | W1.1 | sonnet/medium | no | decision: none; done db476cf |
 | W2.1 | `StaticData` from four texts | none | sonnet/medium | no | decision: none; done 6c26683 |
 | W2.2 | Static data extracted at build time | W2.1 | sonnet/medium | no | decision: taken (a Cargo example); done b65c147 |
-| W3.1 | The ESI cache behind a store trait | W1.1 | opus/high | yes | decision: none |
-| W3.2 | The browser response store | W3.1 | opus/medium | yes | decision: taken (the Cache API) |
-| W4.1 | The view outside `main.rs` | W1.1 | sonnet/high | yes | decision: taken (the library, entry point in `web/`) |
-| W4.2 | The view's loop in Ratzilla | W4.1, W2.1 | opus/high | yes | decision: taken (WebGL2) |
+| W3.1 | The ESI cache behind a store trait | W1.1 | opus/high | yes | decision: none; done de70407 |
+| W3.2 | The browser response store | W3.1 | opus/medium | yes | decision: taken (the Cache API); done 28e97eb |
+| W4.1 | The view outside `main.rs` | W1.1 | sonnet/high | yes | decision: taken (the library, entry point in `web/`); done dfd81e6 |
+| W4.2 | The view's loop in Ratzilla | W4.1, W2.1 | opus/high | yes | decision: taken (WebGL2); done 272e54b |
 | W4.3 | Saved files in the browser | W4.2 | sonnet/medium | no | decision: none |
 | W4.4 | The view checked in a browser | W2.2, W3.2, W4.3 | n/a | no | user: open the built page, run a fetch, and check the box drawing, the QR code, every key in the help, a reload served from the cache, and an export download; decision: none |
 | W5.1 | Pages build and deploy workflow | W2.2, W4.2 | sonnet/medium | no | security; needs: GitHub Pages enabled for the repository; decision: deploy on a push to `master` or on a release tag |
@@ -1797,31 +1797,49 @@ Checked on 2026-12-05, before any code:
 
 #### Phase 3: The response cache in the browser
 
-- [ ] **W3.1** The ESI cache in `src/esi/mod.rs` (`check_cache`, `list_cache`, `write_cache`) goes
+- [x] **W3.1** The ESI cache in `src/esi/mod.rs` (`check_cache`, `list_cache`, `write_cache`) goes
       behind a trait, with the file store as the native implementation. Expiry stays as it is: an
       entry is used until ESI's `Expires`, then refetched. Tests: the existing cache tests pass
       unchanged through the file store, and an in-memory store passes the same expiry tests.
-- [ ] **W3.2** A browser store on `wasm32`. 16 MB is past the usual `localStorage` quota of about
+      Observed: `ResponseStore` in `src/esi/cache.rs`, with `FileStore` (native) and
+      `MemoryStore`; nine expiry tests run through both. The existing cache tests moved there
+      unchanged. 447 + 16 + 0 tests.
+- [x] **W3.2** A browser store on `wasm32`. 16 MB is past the usual `localStorage` quota of about
       5 MB, so it is IndexedDB or the Cache API. Tests: the store-agnostic expiry tests, run with
       `wasm-bindgen-test` in a headless browser if CI can provide one; otherwise W4.4 covers it.
+      Observed: `CacheApiStore` in `src/esi/browser_store.rs`, entries under
+      `https://cache.invalid/eve_lpstore/esi?key=..&expiry=..`; `Resolved::client_with_store`.
+      The nine expiry tests compile for `wasm32` under `wasm-bindgen-test`, against the Cache API
+      and memory stores; CI lints them. Not run: no browser or driver here or in CI.
+- [ ] **W3.2** Run the `wasm32` expiry tests in a browser (README "Develop" has the command).
 
 #### Phase 4: The view in Ratzilla
 
-- [ ] **W4.1** Move `tui` out of `main.rs` into the library, or into a `web/` workspace crate that
+- [x] **W4.1** Move `tui` out of `main.rs` into the library, or into a `web/` workspace crate that
       shares it. Tests: every existing test passes; no behaviour change.
-- [ ] **W4.2** Replace the loop at `src/tui/mod.rs` (`spawn_blocking`, `event::poll`, `try_recv`)
+      Observed: `tui` and `output` are `#[doc(hidden)]` library modules; `tui::keys` re-exports
+      crossterm's key types natively. 444 tests before and after.
+- [x] **W4.2** Replace the loop at `src/tui/mod.rs` (`spawn_blocking`, `event::poll`, `try_recv`)
       on `wasm32` with Ratzilla's key callback and draw loop. `App` in `src/tui/app.rs` stays as
       it is; a small layer turns Ratzilla's key events into the `tui::keys` mirror of
       crossterm's `KeyEvent` that it takes on `wasm32`.
       The backend, DOM, canvas, or WebGL2, decides how the box-drawing characters and the QR code
       render. Tests: a native test maps every key the help lists through the layer; the render
       tests in `src/tui/ui/tests.rs` pass unchanged.
+      Observed: `src/tui/web.rs` (`View`) and the `web/` crate (`eve_lpstore_web`), built by
+      `trunk build --release` (wasm 2.6 MB, 1.6 MB gzipped). Keys come from a window `keydown`
+      listener rather than Ratzilla's callback, which listens on the focused canvas only and
+      cannot call `preventDefault`. The help-key test and the render tests pass. The `tui` test
+      modules are native-only. Not run in a browser.
 - [ ] **W4.3** Saved filters and exclusions go to `localStorage`; export becomes a file download.
       Tests: the save and load round trips, against an in-memory stand-in for `localStorage`.
 - [ ] **W4.4** User-run: the checks in the table's Marks column, in a desktop browser.
 
 #### Phase 5: Pages and the README
 
+- [ ] **W5.1** Found in W4.2: trunk writes absolute asset paths, so a project site needs
+      `--public-url /eve_lpstore/` (or `./`); the page fetches `data/` relative to its address,
+      so the address needs its trailing slash; `dist/data/` gets a copy of `web/data/.gitignore`.
 - [ ] **W5.1** A workflow builds the site with `trunk` (or `wasm-bindgen` directly) and deploys it
       to GitHub Pages, with only the permissions the deploy needs. Tests: a run on a branch builds
       the site without deploying.
