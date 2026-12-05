@@ -132,10 +132,50 @@ impl StaticData {
     }
 
     /// Load regions, corporations, and types from the first three of `files`, and the agent cache
-    /// from `agent_text`, which the caller has already read from the fourth.
+    /// from `agent_text`, which the caller has already read from the fourth. The texts are parsed
+    /// by [`from_texts`](Self::from_texts), and an error naming an input is renamed to its file.
     fn load_from_disk(files: &[PathBuf; 4], agent_text: &str) -> Result<Self, StaticDataError> {
         let [regions_path, corporations_path, types_path, security_path] = files;
-        let region_entries: Vec<RegionEntry> = read_json(regions_path)?;
+        let read = |path: &Path| {
+            std::fs::read_to_string(path).map_err(|source| StaticDataError::Io {
+                path: path.to_path_buf(),
+                source,
+            })
+        };
+        let regions = read(regions_path)?;
+        let corporations = read(corporations_path)?;
+        let types = read(types_path)?;
+        Self::from_texts(&regions, &corporations, &types, agent_text).map_err(|error| match error {
+            StaticDataError::Input { input, source } => StaticDataError::Json {
+                path: match input {
+                    "regions" => regions_path,
+                    "corporations" => corporations_path,
+                    "types" => types_path,
+                    _ => security_path,
+                }
+                .clone(),
+                source,
+            },
+            other => other,
+        })
+    }
+
+    /// Build the static data from the texts of the four files, as [`files`](Self::files) lists
+    /// them: the region, corporation and type names, and the agent file. This reads no file, so a
+    /// build without a data directory, such as the browser one, can pass in what it fetched.
+    ///
+    /// A text that does not parse gives [`StaticDataError::Input`] naming it as `regions`,
+    /// `corporations`, `types` or `agents`. An agent file from another version gives
+    /// [`StaticDataError::AgentCacheVersion`] instead of being read in the wrong shape: native
+    /// loading treats that file as missing and downloads, and with only texts there is nothing
+    /// to download, so the caller is told to supply a current one.
+    pub fn from_texts(
+        regions_text: &str,
+        corporations_text: &str,
+        types_text: &str,
+        agent_text: &str,
+    ) -> Result<Self, StaticDataError> {
+        let region_entries: Vec<RegionEntry> = parse_text("regions", regions_text)?;
         let mut regions = HashMap::with_capacity(region_entries.len());
         let mut region_names_by_id = HashMap::with_capacity(region_entries.len());
         for entry in region_entries {
@@ -143,7 +183,8 @@ impl StaticData {
             region_names_by_id.insert(entry.region_id, entry.name);
         }
 
-        let corporation_entries: Vec<CorporationEntry> = read_json(corporations_path)?;
+        let corporation_entries: Vec<CorporationEntry> =
+            parse_text("corporations", corporations_text)?;
         let mut corporations = HashMap::with_capacity(corporation_entries.len());
         let mut corporation_names_by_id = HashMap::with_capacity(corporation_entries.len());
         for entry in corporation_entries {
@@ -151,17 +192,23 @@ impl StaticData {
             corporation_names_by_id.insert(entry.corporation_id, entry.name);
         }
 
-        let type_entries: Vec<TypeEntry> = read_json(types_path)?;
+        let type_entries: Vec<TypeEntry> = parse_text("types", types_text)?;
         let types = type_entries
             .into_iter()
             .map(|entry| (entry.type_id, entry.name))
             .collect();
 
-        let agents: AgentCache =
-            serde_json::from_str(agent_text).map_err(|source| StaticDataError::Json {
-                path: security_path.clone(),
-                source,
-            })?;
+        // Checked before the full parse: an older file is the wrong shape and would fail there
+        // with an error about a missing field, not about its version.
+        if let Some(version) = agent_cache_version(agent_text)
+            && version != AGENT_CACHE_VERSION
+        {
+            return Err(StaticDataError::AgentCacheVersion {
+                found: version,
+                expected: AGENT_CACHE_VERSION,
+            });
+        }
+        let agents: AgentCache = parse_text("agents", agent_text)?;
         // Derived from `agents.systems` and `agents.gates`, which the struct below then moves.
         let constellation_members = Self::constellation_index(
             &agents
@@ -234,21 +281,82 @@ fn agent_cache_version(text: &str) -> Option<u32> {
         .map(|parsed| parsed.version)
 }
 
-/// Reads one of the cache files back.
-fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, StaticDataError> {
-    let text = std::fs::read_to_string(path).map_err(|source| StaticDataError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    serde_json::from_str(&text).map_err(|source| StaticDataError::Json {
-        path: path.to_path_buf(),
-        source,
-    })
+/// Parses the text of one input, naming `input` in the error.
+fn parse_text<T: DeserializeOwned>(input: &'static str, text: &str) -> Result<T, StaticDataError> {
+    serde_json::from_str(text).map_err(|source| StaticDataError::Input { input, source })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::static_data::fixtures::{FOUR_SYSTEMS, fixture_with_agents_and_gates};
+
+    /// Every field but `burner_spreads`, which is a memo filled while the data is used and so says
+    /// nothing about what was loaded.
+    impl PartialEq for StaticData {
+        fn eq(&self, other: &Self) -> bool {
+            self.regions == other.regions
+                && self.region_names_by_id == other.region_names_by_id
+                && self.corporations == other.corporations
+                && self.corporation_names_by_id == other.corporation_names_by_id
+                && self.types == other.types
+                && self.corporation_agents == other.corporation_agents
+                && self.divisions == other.divisions
+                && self.agent_types == other.agent_types
+                && self.systems == other.systems
+                && self.constellation_members == other.constellation_members
+                && self.neighbours == other.neighbours
+                && self.corporation_factions == other.corporation_factions
+                && self.factions == other.factions
+                && self.stations == other.stations
+        }
+    }
+
+    /// The four texts of a data directory holding the fixture's systems, gates and agents, plus a
+    /// few names, a faction and a station.
+    fn fixture_texts() -> [String; 4] {
+        let data = fixture_with_agents_and_gates(
+            &FOUR_SYSTEMS,
+            &[(1, 2), (2, 3), (3, 4)],
+            &[(500, 1, 3, 22, 2), (500, 4, 1, 24, 1), (501, 2, 2, 23, 2)],
+        );
+        let mut systems: Vec<_> = data
+            .systems
+            .iter()
+            .map(|(id, s)| {
+                (
+                    *id,
+                    s.name.clone(),
+                    s.true_sec,
+                    s.region_id,
+                    s.constellation_id,
+                )
+            })
+            .collect();
+        systems.sort_by_key(|row| row.0);
+        let agents = AgentCache {
+            version: AGENT_CACHE_VERSION,
+            corporations: data.corporation_agents.clone().into_iter().collect(),
+            divisions: data.divisions.clone(),
+            agent_types: data.agent_types.clone(),
+            systems,
+            corporation_factions: vec![(500, 9)],
+            factions: vec![(9, "Test Faction".to_string())],
+            stations: vec![(60000001, 1)],
+            gates: data
+                .neighbours
+                .iter()
+                .flat_map(|(from, to)| to.iter().map(|to| (*from, *to)))
+                .collect(),
+        };
+        [
+            r#"[{"region_id":7,"name":"The Forge"},{"region_id":8,"name":"Domain"}]"#.to_string(),
+            r#"[{"corporation_id":500,"name":"Alpha Corp"},{"corporation_id":501,"name":"Beta"}]"#
+                .to_string(),
+            r#"[{"type_id":34,"name":"Tritanium"}]"#.to_string(),
+            serde_json::to_string(&agents).unwrap(),
+        ]
+    }
 
     /// A data directory under the system temp directory, emptied first.
     fn scratch(name: &str) -> PathBuf {
@@ -326,5 +434,66 @@ mod tests {
             "a file missing"
         );
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn texts_give_the_same_data_as_the_files_holding_them() {
+        let texts = fixture_texts();
+        let dir = scratch("from_texts");
+        for (path, text) in StaticData::files(&dir).iter().zip(&texts) {
+            std::fs::write(path, text).unwrap();
+        }
+        let from_files = StaticData::load_cached(&dir)
+            .unwrap()
+            .expect("current files");
+        let [regions, corporations, types, agents] = &texts;
+        let from_texts = StaticData::from_texts(regions, corporations, types, agents).unwrap();
+        // The comparison is the field-wise `PartialEq` above, so it covers everything loaded.
+        assert!(from_files == from_texts);
+        // Guard against comparing two empty values.
+        assert_eq!(from_texts.region_id("the forge"), Some(7));
+        assert_eq!(from_texts.system_name(3).map(String::as_str), Some("C"));
+        assert_eq!(from_texts.neighbours.len(), 4);
+        assert_eq!(from_texts.corporation_agents.len(), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_malformed_text_is_named_by_its_input() {
+        let [regions, corporations, types, agents] = fixture_texts();
+        let texts = [&regions, &corporations, &types, &agents];
+        for (index, name) in ["regions", "corporations", "types", "agents"]
+            .into_iter()
+            .enumerate()
+        {
+            let mut given = texts.map(String::as_str);
+            given[index] = "not json";
+            let error = StaticData::from_texts(given[0], given[1], given[2], given[3])
+                .err()
+                .expect("one text does not parse");
+            assert!(
+                matches!(&error, StaticDataError::Input { input, .. } if *input == name),
+                "{name}: {error}"
+            );
+            assert!(error.to_string().starts_with(&format!("{name}: ")));
+        }
+    }
+
+    #[test]
+    fn an_agent_text_of_another_version_is_refused() {
+        let [regions, corporations, types, _] = fixture_texts();
+        let error = StaticData::from_texts(&regions, &corporations, &types, r#"{"version":2}"#)
+            .err()
+            .expect("a stale agent file");
+        assert!(
+            matches!(
+                error,
+                StaticDataError::AgentCacheVersion {
+                    found: 2,
+                    expected: AGENT_CACHE_VERSION
+                }
+            ),
+            "{error}"
+        );
     }
 }

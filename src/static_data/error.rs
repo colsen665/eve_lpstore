@@ -2,7 +2,8 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 /// Why the static data could not be downloaded, extracted, or read back from disk. Each case names
-/// the file it is about, since the archive holds a hundred and the data directory four.
+/// the file it is about, since the archive holds a hundred and the data directory four. Texts given
+/// in memory name the input instead.
 #[derive(Debug, Error)]
 pub enum StaticDataError {
     #[error("downloading the static data archive failed: {0}")]
@@ -29,6 +30,17 @@ pub enum StaticDataError {
         path: PathBuf,
         source: std::io::Error,
     },
+
+    /// A text given to `StaticData::from_texts` that does not parse. `input` is `regions`,
+    /// `corporations`, `types` or `agents`.
+    #[error("{input}: {source}")]
+    Input {
+        input: &'static str,
+        source: serde_json::Error,
+    },
+
+    #[error("agents: the data is version {found}, and this build reads version {expected}")]
+    AgentCacheVersion { found: u32, expected: u32 },
 
     #[error("{}: {source}", path.display())]
     Json {
