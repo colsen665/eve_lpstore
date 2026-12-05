@@ -29,9 +29,10 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
 
-  # The library as the web page uses it, so the browser build cannot break unseen.
+  # The library as the web page uses it, and the page itself, so the browser build cannot break
+  # unseen. The page is built with cargo rather than trunk, which only adds the bundling.
   wasm:
-    name: Library for wasm32
+    name: Library and page for wasm32
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -42,6 +43,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked --lib --target wasm32-unknown-unknown
       - run: cargo clippy --locked --lib --target wasm32-unknown-unknown -- -D warnings
+      # The browser tests are compiled, not run: running them needs a browser and its driver.
+      - run: cargo clippy --locked --lib --profile test --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo build --locked -p eve_lpstore_web --target wasm32-unknown-unknown
+      - run: cargo clippy --locked -p eve_lpstore_web --target wasm32-unknown-unknown -- -D warnings
 
   test:
     name: Test on ${{ matrix.os }}

@@ -4,3 +4,4 @@
 # they should never be committed.
 /data
 /cache
+/web/dist

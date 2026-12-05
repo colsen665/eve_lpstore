@@ -18,10 +18,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      # Picked by name, since the workspace also holds the web page's package.
       - name: Compare the tag with the package version
         run: |
           version=$(cargo metadata --no-deps --format-version 1 |
-            python3 -c 'import json, sys; print(json.load(sys.stdin)["packages"][0]["version"])')
+            python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "eve_lpstore"))')
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version in Cargo.toml"
             exit 1

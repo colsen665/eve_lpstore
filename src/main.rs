@@ -589,7 +589,7 @@ async fn run_lpstores(
     output::print_resolution(&resolved);
 
     let (events, mut received) = tokio::sync::mpsc::unbounded_channel();
-    let client = Arc::new(resolved.client(&paths.cache, 0, events.clone()));
+    let client = Arc::new(resolved.client(Some(&paths.cache), 0, events.clone()));
     let status_task = status.then(|| client.spawn_status_monitor(print_status));
     let printing = async {
         while let Some(run_event) = received.recv().await {

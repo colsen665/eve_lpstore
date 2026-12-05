@@ -525,6 +525,8 @@ impl App {
     }
 
     /// Starts the session with `excluded`, as loaded from the file, without saving anything.
+    // The browser keeps no exclusions yet, so only the terminal loads any.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub fn set_excluded(&mut self, excluded: Excluded) {
         self.excluded = excluded;
         let ids = self.excluded_ids();
@@ -1239,7 +1241,8 @@ fn is_ctrl_c(key: &KeyEvent) -> bool {
     key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL)
 }
 
-#[cfg(test)]
+// Uses crossterm and tokio's runtime, which the browser build does not have.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::report::{Field, GroupSort, Store};

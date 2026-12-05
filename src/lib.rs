@@ -12,7 +12,6 @@ mod rt;
 pub mod saved_filters;
 pub mod static_data;
 mod tasks;
-#[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub mod tui;
 

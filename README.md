@@ -129,8 +129,8 @@ cargo fmt --check
 
 CI runs these on Linux, Windows, and macOS for every push and pull request.
 
-The library also builds for the browser, without the terminal view, the file cache, or the
-static data download:
+The library also builds for the browser, without the terminal, the file cache, or the static data
+download:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -152,6 +152,23 @@ by hand instead.
 The browser build reads the static data from four JSON files instead of the data directory. To
 produce them, run `cargo run --example extract_static_data -- <out-dir>`. It downloads the static
 data archive (about 100 MB) and writes the four files into `<out-dir>`.
+
+The `web/` directory is a page that runs the `--tui` view in the browser, drawn with
+[Ratzilla](https://github.com/ratatui/ratzilla). It is a workspace member that `cargo build` and
+`cargo test` at the root leave out, and it is built with [trunk](https://trunkrs.dev):
+
+```sh
+cargo install trunk
+cargo run --example extract_static_data -- web/data
+cd web
+trunk serve
+```
+
+`trunk serve` builds the page and serves it at `http://127.0.0.1:8080`; `trunk build --release`
+writes it to `web/dist/` instead. The page fetches the four files from `data/` beside it, which
+the build copies from `web/data/`. Without them it opens on the static data dialog with the reason
+the fetch failed. In the browser the view has no response cache yet, keeps no filters or excluded
+offers between visits, and refuses to export.
 
 ## Release
 

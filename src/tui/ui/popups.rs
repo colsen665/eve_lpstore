@@ -170,48 +170,10 @@ pub(super) fn draw_search(frame: &mut Frame, area: Rect, prompt: &SearchPrompt) 
 /// than the screen can be, so it scrolls: `scroll` is how many lines are above the window, and the
 /// result is the help's total lines and how many showed, which the keys scroll against.
 pub(super) fn draw_help(frame: &mut Frame, area: Rect, scroll: usize) -> (usize, usize) {
-    let keys = [
-        ("Tab", "switch between groups, offers, and details"),
-        (
-            "Up, Down, j, k",
-            "move the selection, or scroll the details and this help",
-        ),
-        ("PgUp, PgDn", "move a page at a time"),
-        ("f", "edit the fetch filters; Enter fetches, Esc cancels"),
-        ("v", "edit depth, LP budget, thresholds; Enter re-arranges"),
-        ("s, S", "cycle the group sort, or reverse its direction"),
-        (
-            "F",
-            "show offers the thresholds hide, dimmed, or hide them again",
-        ),
-        (
-            "x",
-            "exclude or restore the selected offer; F shows excluded ones",
-        ),
-        (
-            "o, O",
-            "cycle the offer table's sort, or reverse its direction",
-        ),
-        (
-            "/",
-            "search corporation and item names; Enter jumps to a match",
-        ),
-        ("n, N", "jump to the next or previous match of the search"),
-        ("e", "write the view to a .csv or .json file"),
-        (
-            "m",
-            "where missions from the selected group's agents can take you",
-        ),
-        ("d", "show the donation address as a QR code"),
-        ("l", "show or hide the full log"),
-        ("?", "show or hide this help"),
-        ("Esc", "close the log or this help"),
-        ("q, Ctrl+C", "quit, stopping the run if it is still going"),
-    ];
     // The key column fits the longest key, `Up, Down, j, k`, and the popup the longest line. A
     // figure's second line has an empty key, so it lines up under the first.
     let row = |(key, text): &(&str, &str)| Line::from(format!("{:<16}{}", key, text));
-    let mut lines: Vec<Line> = keys.iter().map(row).collect();
+    let mut lines: Vec<Line> = HELP_KEYS.iter().map(row).collect();
     lines.push(Line::from(""));
     lines.push(Line::from("Figures").bold());
     lines.extend(HELP_FIGURES.iter().map(row));
@@ -233,6 +195,47 @@ pub(super) fn draw_help(frame: &mut Frame, area: Rect, scroll: usize) -> (usize,
     );
     (total, visible)
 }
+
+/// The keys the help lists, each as its names, comma-separated, and what they do. The browser's key
+/// mapping is tested against every name here (`tui::keys`).
+pub(crate) const HELP_KEYS: [(&str, &str); 18] = [
+    ("Tab", "switch between groups, offers, and details"),
+    (
+        "Up, Down, j, k",
+        "move the selection, or scroll the details and this help",
+    ),
+    ("PgUp, PgDn", "move a page at a time"),
+    ("f", "edit the fetch filters; Enter fetches, Esc cancels"),
+    ("v", "edit depth, LP budget, thresholds; Enter re-arranges"),
+    ("s, S", "cycle the group sort, or reverse its direction"),
+    (
+        "F",
+        "show offers the thresholds hide, dimmed, or hide them again",
+    ),
+    (
+        "x",
+        "exclude or restore the selected offer; F shows excluded ones",
+    ),
+    (
+        "o, O",
+        "cycle the offer table's sort, or reverse its direction",
+    ),
+    (
+        "/",
+        "search corporation and item names; Enter jumps to a match",
+    ),
+    ("n, N", "jump to the next or previous match of the search"),
+    ("e", "write the view to a .csv or .json file"),
+    (
+        "m",
+        "where missions from the selected group's agents can take you",
+    ),
+    ("d", "show the donation address as a QR code"),
+    ("l", "show or hide the full log"),
+    ("?", "show or hide this help"),
+    ("Esc", "close the log or this help"),
+    ("q, Ctrl+C", "quit, stopping the run if it is still going"),
+];
 
 /// The help's width: the screen's minimum, so a figure's formula fits on one 78-column line.
 const HELP_WIDTH: u16 = MIN_WIDTH;

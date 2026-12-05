@@ -1,0 +1,4 @@
+# The static data files the page fetches, written here by
+# `cargo run --example extract_static_data -- web/data`. Generated, so not tracked.
+*
+!.gitignore

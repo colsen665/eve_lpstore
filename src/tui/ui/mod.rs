@@ -26,7 +26,8 @@ mod filters;
 mod offers;
 mod popups;
 mod progress;
-#[cfg(test)]
+// Uses crossterm and tokio's runtime, which the browser build does not have.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 mod text;
 
@@ -37,6 +38,9 @@ use offers::*;
 use popups::*;
 use progress::*;
 use text::*;
+
+#[cfg(test)]
+pub(super) use popups::HELP_KEYS;
 // The form's tests check that every label fits this column.
 #[cfg(test)]
 pub(crate) use filters::LABEL_WIDTH;

@@ -1,37 +1,53 @@
 //! The `--tui` view of `--lpstores`. The UI runs on a blocking thread. Each run of the
 //! pipeline is a task on the async runtime, and applying new filters replaces the current run.
+//!
+//! The browser build has the same view without the terminal: the state (`app`), the forms, the
+//! drawing (`ui`), and the keys build for both targets, and [`web`] replaces the loop below, the
+//! runtime, and the files.
 
 mod app;
 mod form;
 mod keys;
 mod qr;
-#[cfg(test)]
+// Uses crossterm and tokio's runtime, which the browser build does not have.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod test_support;
 mod ui;
+#[cfg(target_arch = "wasm32")]
+pub mod web;
 
 use crate::StaticData;
-use crate::esi::EsiClient;
-use crate::exclusions;
-use crate::export;
+use crate::esi::ClientStats;
 use crate::output;
-use crate::paths::Paths;
-use crate::report::{self, Field, LpStoreOptions, OptionError, Report, Resolved, RunEvent};
-use crate::saved_filters;
-use app::{Action, App, Direction, LogLine, RunInfo};
-use crossterm::event::{self, Event as TermEvent};
-use ratatui::DefaultTerminal;
-use std::io;
-use std::path::Path;
-use std::sync::Arc;
-use std::time::Duration;
-use tokio::runtime::Handle;
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-use tokio::task::{JoinError, JoinHandle};
+use crate::report::{self, Field, LpStoreOptions, OptionError, Resolved, RunEvent};
+use app::{App, LogLine, RunInfo};
+use ratatui::Frame;
 
+// The terminal loop, its runtime, and the files it reads and writes.
+#[cfg(not(target_arch = "wasm32"))]
+use {
+    crate::esi::EsiClient,
+    crate::paths::Paths,
+    crate::report::Report,
+    crate::{exclusions, export, saved_filters},
+    app::{Action, Direction},
+    crossterm::event::{self, Event as TermEvent},
+    ratatui::DefaultTerminal,
+    std::io,
+    std::path::Path,
+    std::sync::Arc,
+    std::time::Duration,
+    tokio::runtime::Handle,
+    tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender},
+    tokio::task::{JoinError, JoinHandle},
+};
+
+#[cfg(not(target_arch = "wasm32"))]
 const TICK: Duration = Duration::from_millis(250);
 
 /// One run of the pipeline: its id, its client, and the task running it, which returns the
 /// report. The task is taken when its report is read, so it is read once.
+#[cfg(not(target_arch = "wasm32"))]
 struct Run {
     id: u64,
     client: Arc<EsiClient>,
@@ -39,10 +55,12 @@ struct Run {
 }
 
 /// A static data download in progress, which returns the data or why it could not be loaded.
+#[cfg(not(target_arch = "wasm32"))]
 type Download = JoinHandle<Result<StaticData, String>>;
 
 /// What the UI thread needs to start runs. `current` is `None` until the first run is applied, so
 /// the view can open on the filters dialog without having fetched anything.
+#[cfg(not(target_arch = "wasm32"))]
 struct Session {
     handle: Handle,
     sdata: StaticData,
@@ -53,19 +71,31 @@ struct Session {
     download: Option<Download>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Session {
     /// The status of the run in progress, or zeros before the first one. The footer reads this
     /// every frame, including when nothing has been started.
-    fn stats(&self) -> crate::esi::ClientStats {
+    fn stats(&self) -> ClientStats {
         match &self.current {
             Some(run) => run.client.status(),
             None => Default::default(),
+        }
+    }
+
+    /// Starts `resolved` as the next run, replacing the run in progress, which is aborted.
+    fn start(&mut self, resolved: Resolved) {
+        let id = self.next_id;
+        self.next_id += 1;
+        let next = spawn_run(&self.handle, &self.events, &self.paths.cache, resolved, id);
+        if let Some(pipeline) = self.current.replace(next).and_then(|run| run.pipeline) {
+            pipeline.abort();
         }
     }
 }
 
 /// Starts `resolved` as a run with `id` on the runtime. Each run has its own client, so its
 /// cache offset and status counters are its own.
+#[cfg(not(target_arch = "wasm32"))]
 fn spawn_run(
     handle: &Handle,
     events: &UnboundedSender<RunEvent>,
@@ -73,7 +103,7 @@ fn spawn_run(
     resolved: Resolved,
     id: u64,
 ) -> Run {
-    let client = Arc::new(resolved.client(cache, id, events.clone()));
+    let client = Arc::new(resolved.client(Some(cache), id, events.clone()));
     let task_client = client.clone();
     let task_events = events.clone();
     let pipeline =
@@ -88,6 +118,7 @@ fn spawn_run(
 /// Fetches the static data archive on the runtime, replacing whatever is on disk. It belongs here
 /// rather than on the UI thread because `StaticData::download` is async and `ui_loop` is sync inside
 /// `spawn_blocking`.
+#[cfg(not(target_arch = "wasm32"))]
 fn spawn_download(session: &mut Session) {
     let data = session.paths.data.clone();
     let task = session.handle.spawn(async move {
@@ -104,6 +135,7 @@ fn spawn_download(session: &mut Session) {
 /// The UI loop is not async, so a finished task's output is collected with `block_on`, which
 /// returns at once because the task is done. That is allowed here because the loop runs on a
 /// blocking thread, outside any async context.
+#[cfg(not(target_arch = "wasm32"))]
 fn take_finished<T>(
     handle: &Handle,
     task: &mut Option<JoinHandle<T>>,
@@ -131,6 +163,7 @@ fn startup_form(app: &App, sdata: &StaticData) -> form::FilterForm {
 }
 
 /// What the view does about the static data before it draws anything.
+#[cfg(not(target_arch = "wasm32"))]
 enum Opening {
     /// The data is on disk and read, so the filters can be asked for. Boxed because the data is
     /// far larger than the other case, and this is built once.
@@ -144,6 +177,7 @@ enum Opening {
 /// on disk and loading was not tried. A missing cache is a question and never a silent download:
 /// `load` fetches the whole static data archive, which takes long enough that it has to be asked
 /// for rather than discovered.
+#[cfg(not(target_arch = "wasm32"))]
 fn opening(loaded: Option<Result<StaticData, String>>) -> Opening {
     match loaded {
         None => Opening::Ask { reason: None },
@@ -157,6 +191,7 @@ fn opening(loaded: Option<Result<StaticData, String>>) -> Opening {
 
 /// Runs the view until the user quits. Static data is loaded here when it is on disk, and asked
 /// for in the view when it is not, so a first run does not silently fetch the whole archive.
+#[cfg(not(target_arch = "wasm32"))]
 pub async fn run(cli: LpStoreOptions, paths: Paths) -> io::Result<()> {
     let (events, mut received) = tokio::sync::mpsc::unbounded_channel::<RunEvent>();
     let handle = Handle::current();
@@ -247,6 +282,7 @@ pub async fn run(cli: LpStoreOptions, paths: Paths) -> io::Result<()> {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn ui_loop(
     terminal: &mut DefaultTerminal,
     app: &mut App,
@@ -255,19 +291,8 @@ fn ui_loop(
 ) -> io::Result<()> {
     loop {
         while let Ok(run_event) = received.try_recv() {
-            let current_id = match &session.current {
-                Some(run) => run.id,
-                // Nothing has been started, so there is no run these events could belong to.
-                None => continue,
-            };
-            if run_event.run != current_id {
-                continue;
-            }
-            let line = output::message(&run_event.event, &session.sdata).map(|message| LogLine {
-                text: message.text,
-                is_error: message.is_error,
-            });
-            app.on_event(&run_event.event, line);
+            let current = session.current.as_ref().map(|run| run.id);
+            on_run_event(app, &session.sdata, current, run_event);
         }
         if let Some(run) = session.current.as_mut()
             && let Some(finished) = take_finished(&session.handle, &mut run.pipeline)
@@ -291,11 +316,7 @@ fn ui_loop(
         }
 
         let stats = session.stats();
-        let mut layout = ui::PaneLayout::default();
-        terminal.draw(|frame| layout = ui::draw(frame, app, &session.sdata, &stats))?;
-        app.set_detail_layout(layout.detail_rows, layout.detail_visible);
-        app.set_destinations_layout(layout.destinations_rows, layout.destinations_visible);
-        app.set_help_layout(layout.help_rows, layout.help_visible);
+        terminal.draw(|frame| draw(frame, app, &session.sdata, &stats))?;
 
         if event::poll(TICK)? {
             let action = match event::read()? {
@@ -305,7 +326,14 @@ fn ui_loop(
             match action {
                 Action::Continue => {}
                 Action::Quit => return Ok(()),
-                Action::Apply => apply(app, session),
+                Action::Apply => {
+                    if let Some(applied) = apply(app, &session.sdata) {
+                        if let Applied::Run(resolved) = applied {
+                            session.start(*resolved);
+                        }
+                        remember(app, &saved_filters::path(&session.paths.config));
+                    }
+                }
                 Action::Arrange => arrange(app, &saved_filters::path(&session.paths.config)),
                 Action::Export => write_export(app, &session.sdata),
                 Action::Find | Action::FindNext => app.find(Direction::Next, &session.sdata),
@@ -324,9 +352,33 @@ fn ui_loop(
     }
 }
 
+/// Moves the view on for an event of a run. Only the run in progress, `current`, moves it: a
+/// replaced run's events can still be on their way, and before the first run there is nothing
+/// they could belong to.
+fn on_run_event(app: &mut App, sdata: &StaticData, current: Option<u64>, run_event: RunEvent) {
+    if current != Some(run_event.run) {
+        return;
+    }
+    let line = output::message(&run_event.event, sdata).map(|message| LogLine {
+        text: message.text,
+        is_error: message.is_error,
+    });
+    app.on_event(&run_event.event, line);
+}
+
+/// Draws the view, with the footer's request counts from `stats`, and tells the app how its
+/// scrolling panes came out, so the keys scroll against what is on screen.
+fn draw(frame: &mut Frame, app: &mut App, sdata: &StaticData, stats: &ClientStats) {
+    let layout = ui::draw(frame, app, sdata, stats);
+    app.set_detail_layout(layout.detail_rows, layout.detail_visible);
+    app.set_destinations_layout(layout.destinations_rows, layout.destinations_visible);
+    app.set_help_layout(layout.help_rows, layout.help_visible);
+}
+
 /// Says where the two roots are, as the first log lines of the session. The view cannot print these
 /// to stdout, because that becomes the screen, and the log panel cannot be opened over the startup
 /// dialog, so they are the first thing readable once a run is applied.
+#[cfg(not(target_arch = "wasm32"))]
 fn log_roots(app: &mut App, paths: &Paths) {
     for (label, root) in [("Cache", &paths.cache), ("Static data", &paths.data)] {
         app.push_log(LogLine {
@@ -493,62 +545,64 @@ fn pair_outside_region(pair: Pair, resolved: &Resolved, sdata: &StaticData) -> O
     )
 }
 
+/// What applying valid values in the fetch form came to.
+enum Applied {
+    /// No fetched value changed, so the report on screen was only re-arranged.
+    Rearranged,
+    /// The values start a new run, which the caller spawns in place of the current one. Boxed,
+    /// since `Resolved` is large and the other case holds nothing.
+    Run(Box<Resolved>),
+}
+
 /// Checks every field of the fetch form. If they are all valid and none of them changed, the
-/// report on screen is only re-arranged, and any change replaces the current run with one using
-/// the new filters. Otherwise the errors are shown beside their fields and nothing runs.
-fn apply(app: &mut App, session: &mut Session) {
+/// report on screen is only re-arranged, and any change starts a run with the new filters, which
+/// the caller spawns in place of the current run. Either way the caller then remembers the options
+/// where it has somewhere to keep them. Otherwise the errors are shown beside their fields, nothing runs, and
+/// the result is `None`.
+fn apply(app: &mut App, sdata: &StaticData) -> Option<Applied> {
     let mut options = app.form.to_options(&app.applied);
-    let mut resolved = match options.resolve(&session.sdata) {
+    let mut resolved = match options.resolve(sdata) {
         Ok(resolved) => resolved,
         Err(errors) => {
             app.form.set_errors(errors);
-            return;
+            return None;
         }
     };
     // Each pair's leftover system is cleared before the pair is checked, so a system the region
     // move already removed is not also reported: the user sees one change, not a complaint about
     // a value they no longer have.
     for pair in [Pair::Market, Pair::Agent] {
-        if !clear_system_on_region_move(pair, app, &mut options, &mut resolved, &session.sdata) {
-            return;
+        if !clear_system_on_region_move(pair, app, &mut options, &mut resolved, sdata) {
+            return None;
         }
-        if let Some(error) = pair_outside_region(pair, &resolved, &session.sdata) {
+        if let Some(error) = pair_outside_region(pair, &resolved, sdata) {
             app.form.set_errors(vec![error]);
-            return;
+            return None;
         }
     }
-    if is_repeat(app.run.is_some(), &options, &app.applied) {
+    let applied = if is_repeat(app.run.is_some(), &options, &app.applied) {
         let settings = resolved.arrangement();
         app.rearrange(|arrangement| {
             arrangement.depth = settings.depth;
             arrangement.filter = settings.filter;
             arrangement.lp_budget = settings.lp_budget;
         });
+        Applied::Rearranged
     } else {
         let info = run_info(&resolved);
         let arrangement = resolved.arrangement();
-        let id = session.next_id;
-        session.next_id += 1;
-        let next = spawn_run(
-            &session.handle,
-            &session.events,
-            &session.paths.cache,
-            resolved,
-            id,
-        );
-        if let Some(pipeline) = session.current.replace(next).and_then(|run| run.pipeline) {
-            pipeline.abort();
-        }
         app.start_run(info, filter_summary(&options), arrangement);
-    }
+        Applied::Run(Box::new(resolved))
+    };
     app.applied = options;
     app.close_form();
-    remember(app, &saved_filters::path(&session.paths.config));
+    Some(applied)
 }
 
 /// Applies the display form to the report on hand and, when its values were valid, remembers the
 /// options the way [`apply`] does. It never starts a run. Split from the loop and given its path
 /// so it can be tested without a terminal or a runtime.
+#[cfg(not(target_arch = "wasm32"))]
 fn arrange(app: &mut App, file: &Path) {
     if app.apply_display_form() {
         remember(app, file);
@@ -562,6 +616,7 @@ fn arrange(app: &mut App, file: &Path) {
 /// A failure is only worth a log line. The run is already going, and being unable to remember it is
 /// not a reason to stop the view. Split from the loop and given its path so the write can be tested
 /// without a terminal, the same way `write_export` is.
+#[cfg(not(target_arch = "wasm32"))]
 fn remember(app: &mut App, file: &Path) {
     if let Err(error) = saved_filters::save_to(file, &app.applied) {
         app.push_log(LogLine {
@@ -575,6 +630,7 @@ fn remember(app: &mut App, file: &Path) {
 /// item for a reader of the file. Like [`remember`], a failure is only a log line: the exclusion
 /// already applies to the view, and only its keeping failed. Split from the loop and given its
 /// path so the write can be tested without a terminal.
+#[cfg(not(target_arch = "wasm32"))]
 fn save_exclusions(app: &mut App, file: &Path, sdata: &StaticData) {
     if let Err(error) =
         exclusions::save_to(file, &app.excluded, |type_id| ui::item_name(sdata, type_id))
@@ -589,6 +645,7 @@ fn save_exclusions(app: &mut App, file: &Path, sdata: &StaticData) {
 /// Writes the report on screen to the file the prompt names. Success closes the prompt and says so
 /// in the log; a failure leaves the prompt open with the reason beside the name, so it can be
 /// corrected and tried again. Split from the loop so the write can be tested without a terminal.
+#[cfg(not(target_arch = "wasm32"))]
 fn write_export(app: &mut App, sdata: &StaticData) {
     let Some(request) = app.export_request() else {
         return;
@@ -674,7 +731,8 @@ fn filter_summary(options: &LpStoreOptions) -> String {
     }
 }
 
-#[cfg(test)]
+// Uses crossterm and tokio's runtime, which the browser build does not have.
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
     use crate::report::Arrangement;

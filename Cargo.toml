@@ -9,6 +9,13 @@ readme = "README.md"
 keywords = ["eve-online", "esi", "loyalty-points", "market", "tui"]
 categories = ["command-line-utilities", "games"]
 
+[workspace]
+# The page that runs the view in the browser, built for wasm32 with trunk (README.md, "Develop").
+# It is not a default member, so `cargo build` and `cargo test` at the root build this package
+# alone, as they did before the workspace.
+members = [".", "web"]
+default-members = ["."]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -19,12 +26,15 @@ rand = "0.8"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 qrcode = { version = "0.14", default-features = false }
 directories = "6"
+# The view's drawing, which the terminal and the browser share. Without its default features it
+# builds for wasm32; the native table below adds them back, crossterm's backend among them.
+ratatui = { version = "0.30", default-features = false, features = ["std", "layout-cache", "underline-color"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 tokio = { version = "1", features = ["full"] }
-# The terminal view, which only the native binary has. crossterm, and ratatui's crossterm backend,
-# do not build for wasm32 with their default features.
+# The terminal the view runs in natively. crossterm, and ratatui's crossterm backend, do not build
+# for wasm32, so the browser takes its keys and its screen from the page (web/).
 ratatui = "0.30"
 crossterm = "0.29"
 

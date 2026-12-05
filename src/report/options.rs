@@ -759,17 +759,21 @@ impl Resolved {
         }
     }
 
-    /// Builds the ESI client for this run. Verbose log lines go to `events` as
-    /// `Event::Log`, tagged with `run_id`.
+    /// Builds the ESI client for this run, caching responses in `cache_dir`, or nothing when it is
+    /// `None`, as in the browser. Verbose log lines go to `events` as `Event::Log`, tagged with
+    /// `run_id`.
     pub fn client(
         &self,
-        cache_dir: &std::path::Path,
+        cache_dir: Option<&std::path::Path>,
         run_id: u64,
         events: UnboundedSender<RunEvent>,
     ) -> EsiClient {
-        self.client_builder(run_id, events)
-            .cache_dir(cache_dir.to_path_buf())
-            .build()
+        let builder = self.client_builder(run_id, events);
+        match cache_dir {
+            Some(dir) => builder.cache_dir(dir.to_path_buf()),
+            None => builder,
+        }
+        .build()
     }
 
     /// [`client`](Self::client) keeping responses in `store` rather than a directory, which is how
