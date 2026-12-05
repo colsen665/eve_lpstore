@@ -1,3 +1,4 @@
-# The platform directories this program documents, and the placeholder home its tests use.
+# The platform directories this program documents, the placeholder home its tests use, and
+# cargo's install directory, which the Pages workflow's comments name as it is on every runner.
 [[allowlists]]
-regexes = ['''/home/user$''', '''~/(\.cache|\.config|\.local/share|Library/Caches)/(com\.example\.)?eve_lpstore(/(filters|excluded_offers)\.json)?$''']
+regexes = ['''/home/user$''', '''~/(\.cache|\.config|\.local/share|Library/Caches)/(com\.example\.)?eve_lpstore(/(filters|excluded_offers)\.json)?$''', '''~/\.cargo/bin$''']
