@@ -25,23 +25,14 @@ there are any to keep apart.
 
 ## Language
 
-Keep the writing objective and verifiable.
+Records in this repository (`TODO.md`, the ADRs, the README, commit messages) are written to be
+checked.
 
-- No editorial framing. Avoid openers like "Good news:", "Worth noting:", "Interesting:", and
-  adjectives that praise or disparage work ("excellent", "the subtlest one", "a real find").
-- Do not narrate the process. Write the finding, not "Let me look at…" or "I explored this and
-  found…".
 - State an inference as an inference and an observation as an observation, and name which is which.
   The distinction has repeatedly mattered here, as when an arithmetic model of a layout passed its
   own tests while the rendered screen was broken.
-- Give a recommendation as a recommendation, with the reason, rather than asserting a verdict.
-- Report a claim that turned out to be wrong as a correction, plainly and early.
-
-## Commands
-
-Never run `sudo`, or any other route to root privileges. Installing or configuring system packages
-is a human action. When a tool needed for a task is missing, report what is missing and what it
-would be used for, and stop there.
+- Report a claim that turned out to be wrong as a correction, plainly and early, where the claim
+  was recorded.
 
 ## Verification
 
