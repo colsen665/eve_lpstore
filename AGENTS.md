@@ -8,8 +8,8 @@ A new or changed plan task meets the task specification in ORCHESTRATION.md (fie
 
 ## Language
 
-Records in this repository (`TODO.md`, the ADRs, the README, commit messages) are written to be
-checked.
+Records in this repository (`TODO.md`, the ADRs, the README, commit messages), and the agent
+reports they are written from, are written to be checked.
 
 - State an inference as an inference and an observation as an observation, and name which is which.
   The distinction has repeatedly mattered here, as when an arithmetic model of a layout passed its
